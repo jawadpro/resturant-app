@@ -63,7 +63,7 @@ class InstallController extends Controller
             PayrollController::startPeriod($s, $e);
         }
         Setting::put('installed', '1');
-        Activity::log($owner->name, 'set up MFD Books');
+        Activity::log($owner->name, 'set up '.config('books.app_name'));
 
         return redirect('/install')->with('done', implode(' ', $msgs).' Setup is finished. Remove INSTALL_TOKEN from .env to switch this page off.');
     }

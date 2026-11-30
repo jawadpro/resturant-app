@@ -31,6 +31,7 @@ const initials = n => String(n || '?').split(/\s+/).map(x => x[0]).join('').slic
 const ROLE = { owner: 'Owner', manager: 'Manager', staff: 'Staff' };
 const ST = { draft: 'Being filled in', submitted: 'Waiting for approval', approved: 'Approved', closed: 'Closed', missing: 'Nothing entered' };
 const ST_TH = { draft: 'กำลังกรอก', submitted: 'รออนุมัติ', approved: 'อนุมัติแล้ว', closed: 'ร้านปิด', missing: 'ไม่มีข้อมูล' };
+const APPN = () => esc(CFG?.app || 'MFD Books');
 const MGR = () => CFG.manager, OWN = () => CFG.owner;
 const paidLabel = k => k === 'owner' ? (th() ? `${OWN()} จ่ายให้` : `Paid by ${OWN()}`) : (th() ? CFG.paid[k].th : CFG.paid[k].en);
 
@@ -161,12 +162,12 @@ function render() {
   const menu = items.map(([v, l, i, b]) => `<button data-act="go" data-v="${v}" ${cur(v) ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span>${b ? `<span class="badge">${b}</span>` : ''}</button>`).join('');
   const langSeg = `<div class="seg" role="group" aria-label="Language"><button data-act="lang" data-v="en" aria-pressed="${UI.lang === 'en'}">EN</button><button data-act="lang" data-v="th" aria-pressed="${UI.lang === 'th'}">ไทย</button></div>`;
   root.innerHTML = `<div class="outer"><div class="frame">
-    <aside class="side"><div class="logo"><span class="m"><i></i><i></i><i></i><i></i></span>MFD Books</div>
+    <aside class="side"><div class="logo"><span class="m"><i></i><i></i><i></i><i></i></span>${APPN()}</div>
       <nav class="menu" aria-label="Sections">${menu}</nav>
       <div class="who-card"><small>${th() ? 'เข้าสู่ระบบโดย' : 'Signed in as'}</small><b>${esc(ME.name)} · ${ROLE[ME.role]}</b>
         <div class="row" style="gap:6px"><button class="btn sm" data-act="logout">${ic('out', 16)} ${th() ? 'ออกจากระบบ' : 'Sign out'}</button><button class="btn sm ghost" style="color:var(--brand-ink)" data-act="mypw" title="Change password">${ic('key', 16)}</button></div></div></aside>
     <div class="main">
-      <div class="mtop"><div class="logo"><span class="m"><i></i><i></i><i></i><i></i></span>MFD Books</div><button class="btn sm ghost" data-act="mypw" aria-label="Change password">${ic('key', 16)}</button><button class="btn sm" data-act="logout">${th() ? 'ออก' : 'Sign out'}</button></div>
+      <div class="mtop"><div class="logo"><span class="m"><i></i><i></i><i></i><i></i></span>${APPN()}</div><button class="btn sm ghost" data-act="mypw" aria-label="Change password">${ic('key', 16)}</button><button class="btn sm" data-act="logout">${th() ? 'ออก' : 'Sign out'}</button></div>
       <header class="top"><h1>${title}${sub ? `<span class="sub">${sub}</span>` : ''}</h1>${langSeg}<div class="me"><span class="av">${initials(ME.name)}</span><span class="nm">${esc(ME.name)}</span></div></header>
       <main class="content">${PENDING && ME.role === 'owner' ? `<div class="banner b-warn row between"><span><b>A database update is ready.</b> A new version of the app was uploaded. Apply it so everything works.</span><button class="btn sm pri" data-act="sysupdate">Apply update</button></div>` : ''}${body}</main></div></div></div>
     <nav class="bnav" aria-label="Sections">${items.map(([v, l, i]) => `<button data-act="go" data-v="${v}" ${cur(v) ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}</nav>`;
@@ -185,7 +186,7 @@ async function act(fn) { try { await fn(); } catch (e) { if (e.message !== 'Sign
 /* ---------- login ---------- */
 function vLogin() {
   return `<div class="login"><div class="lbox">
-    <div class="lbrand"><div class="logo"><span class="m"><i></i><i></i><i></i><i></i></span>MFD Books</div>
+    <div class="lbrand"><div class="logo"><span class="m"><i></i><i></i><i></i><i></i></span>${APPN()}</div>
       <h2>The nightly books for ${esc(CFG ? CFG.business : '')}.</h2><p>Staff close the night in a few minutes. The owner sees every baht, approves pay and downloads any report, from anywhere.</p></div>
     <form class="lform" id="loginForm" autocomplete="on">
       <div><h1>Sign in</h1><p class="muted" style="margin:6px 0 0">Everyone uses the same screen. You’ll see the parts that are yours.</p></div>
@@ -443,16 +444,16 @@ async function loadPreview() {
 
 /* ---------- import from the spreadsheet (owner) ---------- */
 const IMPA = {
-  new: ['New', 'p-approved', 'Not in MFD Books yet. Will be added.'],
+  new: ['New', 'p-approved', 'Not in the books yet. Will be added.'],
   update: ['Changed', 'p-info', 'Imported before; the spreadsheet now has different figures. Will be updated.'],
   conflict: ['Entered in app', 'p-missing', 'Staff entered this night in the app and the spreadsheet differs. Kept as it is unless you tick it.'],
-  same: ['Duplicate', 'p-closed', 'Already in MFD Books with the same figures. Skipped.']
+  same: ['Duplicate', 'p-closed', 'Already in the books with the same figures. Skipped.']
 };
 function vImport() {
   const S = UI.imp;
   const pick = `<section class="card"><div class="card-h"><div><h2>Upload the spreadsheet</h2><div class="muted small">The bar operations workbook (.xlsx or .xlsm). Each month sheet, like “November 2026”, is read. Salary and template sheets are skipped.</div></div></div>
     <label class="btn pri" style="cursor:pointer">${ic('upl', 17)} ${S && S.busy ? 'Reading…' : 'Choose file'}<input type="file" id="impfile" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12" hidden ${S && S.busy ? 'disabled' : ''}></label>
-    <p class="muted small" style="margin:12px 0 0">Nothing changes until you check the preview and press Import. Nights already in MFD Books with the same figures are skipped, so uploading the same file twice is safe.</p></section>`;
+    <p class="muted small" style="margin:12px 0 0">Nothing changes until you check the preview and press Import. Nights already in the books with the same figures are skipped, so uploading the same file twice is safe.</p></section>`;
   if (!S || !S.res) return ['Import', 'Bring nights in from the Excel spreadsheet.', pick];
   const R = S.res, C = R.counts, n = S.sel.size;
   const filt = S.filter || 'changes';
@@ -512,7 +513,7 @@ function credModal(u, pw, title) {
   <p class="muted" style="margin:0">Give these details to ${esc(u.name)}. The password is shown only now.</p>
   <div class="cred"><span>Address: <code>${esc(location.origin)}</code></span><span>Username: <code>${esc(u.username)}</code></span><span>Password: <code>${esc(pw)}</code></span></div>
   <div class="row" style="justify-content:flex-end"><button class="btn" id="cpcred">Copy</button><button class="btn pri" data-act="mclose">Done</button></div>`);
-  document.getElementById('cpcred').onclick = async () => { try { await navigator.clipboard.writeText(`MFD Books\n${location.origin}\nUsername: ${u.username}\nPassword: ${pw}`); toast('Copied'); } catch (e) { toast('Copy isn’t allowed here. Write them down instead.'); } };
+  document.getElementById('cpcred').onclick = async () => { try { await navigator.clipboard.writeText(`${CFG.app || 'MFD Books'}\n${location.origin}\nUsername: ${u.username}\nPassword: ${pw}`); toast('Copied'); } catch (e) { toast('Copy isn’t allowed here. Write them down instead.'); } };
 }
 function myPwModal() {
   modal(`<div class="row between"><h3>Change your password</h3><button class="x" data-act="mclose">✕</button></div>

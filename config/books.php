@@ -1,9 +1,11 @@
 <?php
 
-// Business rules for MFD Books. Category keys are stored in the database; change labels freely,
+// Business rules for the books app. Category keys are stored in the database; change labels freely,
 // but do not rename keys once there is data.
 return [
     // Set these in .env on the server; the defaults keep the public code free of client details.
+    'app_name' => env('BOOKS_APP_NAME', 'MFD Books'),
+    'file_prefix' => env('BOOKS_FILE_PREFIX', 'MFD'),
     'business_name' => env('BOOKS_BUSINESS_NAME', 'The Restaurant'),
     'owner_name' => env('BOOKS_OWNER_NAME', 'the owner'),
     'manager_name' => env('BOOKS_MANAGER_NAME', 'the manager'),

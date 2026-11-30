@@ -99,6 +99,7 @@ class AppController extends Controller
         $list = fn ($k) => collect(config("books.$k"))->map(fn ($v, $key) => ['k' => $key] + $v)->values();
         try { [$owner, $approver] = $this->people(); } catch (\Throwable) { [$owner, $approver] = [config('books.owner_name'), config('books.manager_name')]; }
         return [
+            'app' => config('books.app_name'),
             'business' => config('books.business_name'),
             'owner' => $owner,
             'manager' => $approver,

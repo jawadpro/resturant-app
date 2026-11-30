@@ -26,7 +26,7 @@ class ReportController extends Controller
         if ($from > $to) [$from, $to] = [$to, $from];
 
         $rows = $this->rows($type, $from, $to);
-        $name = 'MFD_'.str_replace(' ', '_', self::TYPES[$type]).'_'.($type === 'payroll' ? 'current_period' : "{$from}_to_{$to}").'.csv';
+        $name = config('books.file_prefix').'_'.str_replace(' ', '_', self::TYPES[$type]).'_'.($type === 'payroll' ? 'current_period' : "{$from}_to_{$to}").'.csv';
         Activity::log($request->user()->name, 'downloaded the '.strtolower(self::TYPES[$type]).' report');
 
         return response()->streamDownload(function () use ($rows) {

@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Set up MFD Books</title>
+<title>Set up {{ config('books.app_name') }}</title>
 <link rel="stylesheet" href="{{ asset('assets/app.css') }}?v={{ filemtime(public_path('assets/app.css')) }}">
 </head>
 <body>
 <div class="login"><div class="lbox" style="grid-template-columns:1fr;max-width:560px">
   <form class="lform" method="post" action="/install">
     @csrf
-    <div class="logo" style="padding:0"><span class="m"><i></i><i></i><i></i><i></i></span>MFD Books</div>
+    <div class="logo" style="padding:0"><span class="m"><i></i><i></i><i></i><i></i></span>{{ config('books.app_name') }}</div>
     <div><h1>{{ $installed ? 'Update the database' : 'Set up '.$business }}</h1>
       <p class="muted" style="margin:6px 0 0">{{ $installed ? 'Runs any pending database updates after a new version is uploaded.' : 'Creates the database tables and the owner login. Only needed once.' }}</p></div>
     @if ($done)<div class="banner b-good" style="white-space:pre-line">{{ $done }}</div>@endif

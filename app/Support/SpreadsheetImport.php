@@ -22,14 +22,16 @@ class SpreadsheetImport
     private const MONTHS = ['jan' => 1, 'feb' => 2, 'mar' => 3, 'apr' => 4, 'may' => 5, 'jun' => 6, 'jul' => 7, 'aug' => 8, 'sep' => 9, 'oct' => 10, 'nov' => 11, 'dec' => 12];
 
     // Label prefix => category key. Order matters: the first matching prefix wins.
-    private const INCOME = [['bar sales', 'bar'], ['food sales', 'food'], ['food income', 'food'], ['staff sales', 'staff'], ['staff away', 'away'], ['rooms rental', 'rooms'], ['room rental', 'rooms'], ['other income', 'other']];
+    private const INCOME = [['bar sales', 'bar'], ['food sales', 'food'], ['food income', 'food'], ['staff sales', 'staff'], ['staff away', 'away'], ['rooms rental', 'rooms'], ['room rental', 'rooms'], ['staff off', 'away'], ['monthly off', 'away'], ['staff drinks', 'staff'], ['kitchen', 'food'], ['boy drinks', 'staff'], ['discount', 'other'], ['other', 'other'], ['i l sales', 'other']];
     private const EXPENSES = [
-        ['alcohol', 'alcohol'], ['staff sales commission', 'staffcomm'], ['staff host commission', 'hostcomm'], ['bottle sales commission', 'bottlecomm'],
-        ['salaries', 'salaries'], ['advance', 'advance'], ['electricity', 'utilities'], ['internet', 'internet'], ['ice', 'ice'], ['complex rent', 'rent'], ['toilet rent', 'rent'], ['rent', 'rent'],
-        ['police', 'security'], ['security', 'security'], ['cleaning', 'maint'], ['maintenance', 'maint'], ['rubbish', 'maint'], ['discounts', 'discounts'],
+        ['alcohol', 'alcohol'], ['whiskey', 'alcohol'], ['staff drink', 'staffcomm'], ['boy drink', 'staffcomm'], ['staff off', 'hostcomm'], ['staff away', 'hostcomm'], ['monthly off', 'hostcomm'], ['staff bottle', 'bottlecomm'], ['bottle commission', 'bottlecomm'], ['staff sales commission', 'staffcomm'], ['staff host commission', 'hostcomm'], ['bottle sales commission', 'bottlecomm'],
+        ['salaries', 'salaries'], ['staff wage', 'salaries'], ['staff salary', 'salaries'], ['manager salary', 'salaries'], ['cashier salary', 'salaries'], ['advance', 'advance'], ['electricity', 'utilities'], ['water', 'utilities'], ['satel', 'internet'], ['internet', 'internet'], ['ice', 'ice'], ['complex rent', 'rent'], ['toilet rent', 'rent'], ['rent', 'rent'],
+        ['police', 'security'], ['security', 'security'], ['cleaning', 'maint'], ['maintenance', 'maint'], ['rubbish', 'maint'], ['discounts', 'discounts'], ['dicounts', 'discounts'],
         ['staff food', 'stafffood'], ['printing', 'office'], ['fuel', 'office'], ['thai food', 'thaifood'], ['promotions', 'promo'], ['other costs', 'othercost'],
-        ['room costs', 'roomcost'], ['capex', 'capex'], ['food', 'food'],
+        ['room costs', 'roomcost'], ['capex', 'capex'], ['food', 'food'], ['kitchen food', 'food'], ['kitchen', 'food'], ['pr ', 'promo'], ['entertain', 'promo'], ['ententain', 'promo'], ['enterntain', 'promo'], ['m2m', 'rent'], ['staff rent', 'rent'], ['other', 'othercost'], ['i l sales', 'othercost'],
     ];
+    // Checked after the prefixes: words that settle the category wherever they appear in the label.
+    private const EXPENSE_WORDS = [['wages', 'salaries'], ['salary', 'salaries'], ['commission', 'staffcomm']];
     private const CASH = [['qr', 'qr'], ['credit card', 'card'], ['card', 'card'], ['banked', 'banked'], ['grab', 'grab']];
 
     /** @return array{nights: array<string, array>, sheets: string[], skipped: string[], unknown: string[]} */
@@ -89,7 +91,7 @@ class SpreadsheetImport
             if (! is_string($label) || trim($label) === '') continue;
             $l = strtolower(trim($label));
             if ($l === 'income') { $section = 'inc'; continue; }
-            if ($l === 'expenses') { $section = 'exp'; continue; }
+            if ($l === 'expenses' || str_starts_with($l, 'other outgoings')) { $section = 'exp'; continue; }
             if (str_starts_with($l, 'total')) { if ($section === 'exp') $section = 'cash'; continue; }
             // The payment rows end at the running cash balance; anything below that is notes and workings.
             if ($section === 'cash' && preg_match('/^(daily net cash|cash b[ro]ught|cash on hand|cash in bank|bank balance)/', $l)) { $section = 'done'; continue; }
@@ -97,6 +99,7 @@ class SpreadsheetImport
             if (! $table) continue;
             $key = null;
             foreach ($table as [$prefix, $k]) if (str_starts_with($l, $prefix)) { $key = $k; break; }
+            if (! $key && $section === 'exp') foreach (self::EXPENSE_WORDS as [$w, $k]) if (str_contains($l, $w)) { $key = $k; break; }
             if (! $key) {
                 // Running totals and balances in the cash block are worked out by the app, so they are not imported.
                 if ($section !== 'cash' && self::hasNumbers($row, $days)) $out['unknown'][] = "{$sheet}: {$label}";
