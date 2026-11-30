@@ -5,7 +5,7 @@
 /* ---------- state ---------- */
 let TODAY = '', FIRST = '', CFG = null, ME = null, NIGHTS = {}, PAY = null, ACT = [], USERS = [], LASTCOUNT = null, PENDING = 0;
 let INC = [], EXP = [], EXPK = {}, INCK = {}, MONTHS = [];
-const UI = { lang: 'en', view: 'dash', month: '', date: '', rep: { type: 'daily', from: '', to: '' }, preview: null, loginMsg: '' };
+const UI = { lang: 'en', view: 'dash', month: '', date: '', rep: { type: 'daily', from: '', to: '' }, preview: null, imp: null, loginMsg: '' };
 try { UI.lang = localStorage.getItem('mfd-lang') || 'en'; } catch (e) {}
 
 /* ---------- utils ---------- */
@@ -128,7 +128,7 @@ const I = {
   rcpt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', wallet: '<path d="M4 7h14a2 2 0 0 1 2 2v9H6a2 2 0 0 1-2-2z"/><path d="M4 7l11-3v3M16 13h2"/>',
-  out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>', dl: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', key: '<circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M16 6l3 3"/>'
+  out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>', dl: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', upl: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>', key: '<circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M16 6l3 3"/>'
 };
 const ic = (k, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
 const pill = st => `<span class="pill p-${st}">${th() ? ST_TH[st] : ST[st]}</span>`;
@@ -148,14 +148,14 @@ function navItems() {
   if (ME.role === 'staff') return [['night', th() ? 'คืนนี้' : 'Tonight', 'night'], ['mine', th() ? 'รายการของฉัน' : 'My entries', 'list']];
   const pend = Object.values(NIGHTS).filter(d => d.status === 'submitted').length;
   const items = [['dash', 'Dashboard', 'dash'], ['entries', 'Daily entries', 'cal', pend], ['payroll', 'Payroll', 'team']];
-  if (ME.role === 'owner') items.push(['reports', 'Reports', 'rep'], ['users', 'Users', 'users']);
+  if (ME.role === 'owner') items.push(['reports', 'Reports', 'rep'], ['import', 'Import', 'upl'], ['users', 'Users', 'users']);
   return items;
 }
 function render() {
   const root = document.getElementById('app'); document.documentElement.lang = UI.lang;
   if (!ME) { root.innerHTML = vLogin(); setTimeout(() => document.getElementById('lu')?.focus(), 0); return; }
   const items = navItems(); if (!items.some(i => i[0] === UI.view) && UI.view !== 'entry') UI.view = items[0][0];
-  const V = { dash: vDash, entries: vEntries, entry: vEntry, payroll: vPayroll, reports: vReports, users: vUsers, night: vNight, mine: vMine }[UI.view];
+  const V = { dash: vDash, entries: vEntries, entry: vEntry, payroll: vPayroll, reports: vReports, import: vImport, users: vUsers, night: vNight, mine: vMine }[UI.view];
   const [title, sub, body] = V();
   const cur = v => UI.view === v || (UI.view === 'entry' && v === (ME.role === 'staff' ? 'mine' : 'entries'));
   const menu = items.map(([v, l, i, b]) => `<button data-act="go" data-v="${v}" ${cur(v) ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span>${b ? `<span class="badge">${b}</span>` : ''}</button>`).join('');
@@ -440,6 +440,51 @@ async function loadPreview() {
   try { UI.preview = await api('GET', `/api/reports/${R.type}/preview?from=${R.from}&to=${R.to}`); if (UI.view === 'reports' && prevKey === key) render(); } catch (e) { toast(e.message); }
 }
 
+
+/* ---------- import from the spreadsheet (owner) ---------- */
+const IMPA = {
+  new: ['New', 'p-approved', 'Not in MFD Books yet. Will be added.'],
+  update: ['Changed', 'p-info', 'Imported before; the spreadsheet now has different figures. Will be updated.'],
+  conflict: ['Entered in app', 'p-missing', 'Staff entered this night in the app and the spreadsheet differs. Kept as it is unless you tick it.'],
+  same: ['Duplicate', 'p-closed', 'Already in MFD Books with the same figures. Skipped.']
+};
+function vImport() {
+  const S = UI.imp;
+  const pick = `<section class="card"><div class="card-h"><div><h2>Upload the spreadsheet</h2><div class="muted small">The bar operations workbook (.xlsx or .xlsm). Each month sheet, like “November 2026”, is read. Salary and template sheets are skipped.</div></div></div>
+    <label class="btn pri" style="cursor:pointer">${ic('upl', 17)} ${S && S.busy ? 'Reading…' : 'Choose file'}<input type="file" id="impfile" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12" hidden ${S && S.busy ? 'disabled' : ''}></label>
+    <p class="muted small" style="margin:12px 0 0">Nothing changes until you check the preview and press Import. Nights already in MFD Books with the same figures are skipped, so uploading the same file twice is safe.</p></section>`;
+  if (!S || !S.res) return ['Import', 'Bring nights in from the Excel spreadsheet.', pick];
+  const R = S.res, C = R.counts, n = S.sel.size;
+  const filt = S.filter || 'changes';
+  const rows = R.rows.filter(r => filt === 'all' || (filt === 'changes' ? r.action !== 'same' : r.action === filt));
+  const chg = r => r.changes.length ? r.changes.slice(0, 4).map(c => `${esc(c.what)} ${fmtN(c.from)} → <b>${fmtN(c.to)}</b>`).join('<br>') + (r.changes.length > 4 ? `<br><span class="muted">+${r.changes.length - 4} more</span>` : '') : '';
+  const tr = rows.map(r => { const A = IMPA[r.action]; return `<tr>
+    <td>${r.action === 'same' ? '' : `<input type="checkbox" data-impsel="${r.date}" ${S.sel.has(r.date) ? 'checked' : ''} aria-label="Import ${r.date}">`}</td>
+    <td><b>${shortD(r.date)}</b> <span class="muted small">${r.date.slice(0, 4)}</span></td>
+    <td><span class="pill ${A[1]}" title="${esc(A[2])}">${A[0]}</span>${r.by && r.action === 'conflict' ? `<span class="s2">by ${esc(r.by)}</span>` : ''}</td>
+    <td class="n">${fmtN(r.sales)}</td><td class="n">${fmtN(r.expenses)}</td>
+    <td class="small">${r.action === 'new' ? '<span class="muted">New night</span>' : r.action === 'same' ? '<span class="muted">No differences</span>' : chg(r)}</td></tr>`; }).join('');
+  const tabs = [['changes', `To import (${C.new + C.update + C.conflict})`], ['new', `New (${C.new})`], ['update', `Changed (${C.update})`], ['conflict', `Entered in app (${C.conflict})`], ['same', `Duplicates (${C.same})`], ['all', `All (${R.rows.length})`]];
+  const body = pick.replace('<h2>Upload the spreadsheet</h2>', '<h2>Upload a different file</h2>') + `
+    <section class="card"><div class="card-h"><div><h2>${esc(R.file)}</h2><div class="muted small">${R.rows.length} nights, ${shortD(R.from)} ${R.from.slice(0, 4)} to ${shortD(R.to)} ${R.to.slice(0, 4)} · sheets: ${R.sheets.map(esc).join(', ')}</div></div>
+      <button class="btn pri" data-act="impapply" ${n ? '' : 'disabled'}>${ic('check', 17)} Import ${n} night${n === 1 ? '' : 's'}</button></div>
+      <div class="row" style="margin-bottom:12px"><span class="pill p-approved">${C.new} new</span><span class="pill p-info">${C.update} changed</span><span class="pill p-missing">${C.conflict} entered in app, different</span><span class="pill p-closed">${C.same} duplicates skipped</span></div>
+      ${C.conflict ? `<div class="banner b-warn" style="margin-bottom:12px"><b>${C.conflict === 1 ? '1 night was entered in the app and differs' : `${C.conflict} nights were entered in the app and differ`} from the spreadsheet.</b> They are kept as they are. Tick one to replace it with the spreadsheet’s figures (expense lines with a receipt photo are kept).</div>` : ''}
+      ${R.unknown.length ? `<div class="banner b-info" style="margin-bottom:12px">These rows weren’t recognised and were left out: ${R.unknown.map(esc).join('; ')}</div>` : ''}
+      <div class="chips" style="margin-bottom:12px">${tabs.map(([k, l]) => `<button data-act="impfilter" data-v="${k}" aria-pressed="${filt === k}">${l}</button>`).join('')}</div>
+      ${rows.length ? `<div class="tbl"><table><thead><tr><th><input type="checkbox" data-impall="1" aria-label="Select all shown"></th><th>Night</th><th>Status</th><th class="n">Sales</th><th class="n">Expenses</th><th>Differences (app → spreadsheet)</th></tr></thead><tbody>${tr}</tbody></table></div>` : '<p class="muted">Nothing in this group.</p>'}</section>`;
+  return ['Import', 'Check what will change, then import.', body];
+}
+async function impUpload(f) {
+  UI.imp = { busy: true }; render();
+  try {
+    const fd = new FormData(); fd.append('file', f, f.name);
+    const res = await api('POST', '/api/import/preview', undefined, fd);
+    UI.imp = { res, sel: new Set(res.rows.filter(r => r.action === 'new' || r.action === 'update').map(r => r.date)), filter: 'changes' };
+  } catch (e) { UI.imp = null; toast(e.message); }
+  render();
+}
+
 /* ---------- users ---------- */
 function vUsers() {
   const rows = USERS.map(u => `<tr><td><div class="row" style="gap:10px;flex-wrap:nowrap"><span class="av sm ${u.role === 'owner' ? 'dk' : ''}">${initials(u.name)}</span><div><b>${esc(u.name)}</b><span class="s2">@${esc(u.username)}</span></div></div></td>
@@ -531,6 +576,11 @@ document.addEventListener('click', e => {
     case 'slip': return slip(b.dataset.id);
     case 'reptype': UI.rep.type = v; UI.preview = null; break;
     case 'repq': UI.rep.from = b.dataset.f; UI.rep.to = b.dataset.t; UI.preview = null; break;
+    case 'impfilter': UI.imp.filter = v; break;
+    case 'impapply': { const S = UI.imp, n = S.sel.size; const rep = S.res.rows.filter(r => r.action === 'conflict' && S.sel.has(r.date)).length;
+      return confirmModal(`Import ${n} night${n === 1 ? '' : 's'}?`, `New nights are added and changed ones updated with the spreadsheet’s figures${rep ? `, and ${rep} night${rep === 1 ? '' : 's'} entered in the app will be replaced` : ''}. Imported nights are marked approved.`, 'Import', async () => {
+        const r = await api('POST', '/api/import/apply', { token: S.res.token, dates: [...S.sel] });
+        UI.imp = null; await reload(); toast(`Imported: ${r.added} added, ${r.updated + r.replaced} updated`); }); }
     case 'adduser': if (ME.role !== 'owner') return; return addUserModal();
     case 'genpw': document.getElementById('upw').value = genPw(); return;
     case 'resetpw': { const u = USERS.find(x => String(x.id) === b.dataset.id); return confirmModal(`Reset ${esc(u.name)}’s password?`, 'Their old password stops working straight away.', 'Reset', async () => { const r = await api('POST', `/api/users/${u.id}/reset`); credModal(r.user, r.password, 'New password'); }); }
@@ -571,6 +621,9 @@ document.addEventListener('change', e => {
       render(); toast(th() ? 'แนบใบเสร็จแล้ว' : 'Receipt added');
     });
   }
+  if (el.id === 'impfile') { const f = el.files && el.files[0]; if (f) impUpload(f); return; }
+  if (el.dataset.impsel && UI.imp) { el.checked ? UI.imp.sel.add(el.dataset.impsel) : UI.imp.sel.delete(el.dataset.impsel); render(); return; }
+  if (el.dataset.impall && UI.imp) { document.querySelectorAll('[data-impsel]').forEach(c => { el.checked ? UI.imp.sel.add(c.dataset.impsel) : UI.imp.sel.delete(c.dataset.impsel); }); render(); return; }
   if (el.dataset.rep) { const v = el.value; if (!v) return; UI.rep[el.dataset.rep] = v; if (UI.rep.from > UI.rep.to) { if (el.dataset.rep === 'from') UI.rep.to = v; else UI.rep.from = v; } UI.preview = null; render(); }
 });
 /* Phone photos are large; shrink to ~1600px JPEG before upload. */

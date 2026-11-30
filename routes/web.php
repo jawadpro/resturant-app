@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AppController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ImportController;
 use App\Http\Controllers\InstallController;
 use App\Http\Controllers\NightController;
 use App\Http\Controllers\PayrollController;
@@ -51,5 +52,7 @@ Route::middleware('installed')->group(function () {
         Route::post('/api/users/{user}/toggle', [UserController::class, 'toggle']);
         Route::delete('/api/users/{user}', [UserController::class, 'destroy']);
         Route::post('/api/system/update', [AppController::class, 'applyUpdates']);
+        Route::post('/api/import/preview', [ImportController::class, 'preview']);
+        Route::post('/api/import/apply', [ImportController::class, 'apply']);
     });
 });
