@@ -10,11 +10,14 @@ P=/opt/alt/php83/usr/bin/php
 if [ ! -x "$P" ]; then P=php; fi
 val() { grep "^$1=" "$2" | head -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"; }
 setenv() { if grep -q "^$2=" "$1"; then sed -i "s#^$2=.*#$2=$3#" "$1"; else printf '%s=%s\n' "$2" "$3" >> "$1"; fi; }
-counts() { # host user db -> "table=rows ..." (password in MYSQL_PWD)
-  for t in $(mysql -N -B -h "$1" -u "$2" "$3" -e 'SHOW TABLES'); do
-    printf '%s=%s ' "$t" "$(mysql -N -B -h "$1" -u "$2" "$3" -e "SELECT COUNT(*) FROM \`$t\`")"
+counts() { # host user db password -> "table=rows ..."
+  for t in $(MYSQL_PWD="$4" mysql -N -B -h "$1" -u "$2" "$3" -e 'SHOW TABLES'); do
+    printf '%s=%s ' "$t" "$(MYSQL_PWD="$4" mysql -N -B -h "$1" -u "$2" "$3" -e "SELECT COUNT(*) FROM \`$t\`")"
   done
 }
+D=""
+# If anything fails part-way, never leave a site in maintenance mode.
+trap 'if [ -n "$D" ]; then (cd "$D" && "$P" artisan up >/dev/null 2>&1) || true; fi' EXIT
 RES=""
 for item in "mfd.barbooks.net:u505258865_mfdprd:${1:-}" "coqtales.barbooks.net:u505258865_coqprd:${2:-}"; do
   site=${item%%:*}; rest=${item#*:}; NDB=${rest%%:*}; NPW=${rest#*:}
@@ -30,8 +33,8 @@ for item in "mfd.barbooks.net:u505258865_mfdprd:${1:-}" "coqtales.barbooks.net:u
   MYSQL_PWD="$OPW" mysqldump --single-transaction --no-tablespaces --routines -h "$H" -u "$OU" "$ODB" > "$F"
   chmod 600 "$F"
   MYSQL_PWD="$NPW" mysql -h "$H" -u "$NDB" "$NDB" < "$F"
-  C1=$(MYSQL_PWD="$OPW" counts "$H" "$OU" "$ODB")
-  C2=$(MYSQL_PWD="$NPW" counts "$H" "$NDB" "$NDB")
+  C1=$(counts "$H" "$OU" "$ODB" "$OPW")
+  C2=$(counts "$H" "$NDB" "$NDB" "$NPW")
   if [ "$C1" != "$C2" ] || [ -z "$C1" ]; then
     (cd "$D" && "$P" artisan up >/dev/null)
     echo "MISMATCH ${site%%.*}: old[$C1] new[$C2] - not switched"; exit 1
@@ -41,8 +44,7 @@ for item in "mfd.barbooks.net:u505258865_mfdprd:${1:-}" "coqtales.barbooks.net:u
   chmod 600 "$E"
   gzip -9 "$F"
   (cd "$D" && "$P" artisan config:clear >/dev/null && "$P" artisan up >/dev/null)
-  NOW=$(cd "$D" && "$P" artisan tinker --execute="echo config('database.connections.mysql.database').' nights='.App\Models\Night::count().' users='.App\Models\User::count();" 2>/dev/null | tail -1)
   touch "$M"
-  RES="$RES | ${site%%.*}: now $NOW, tables match ($(echo "$C1" | wc -w) tables)"
+  RES="$RES | ${site%%.*}: switched to $NDB, $(echo "$C1" | wc -w) tables match, $(echo "$C1" | tr ' ' '\n' | grep '^nights=' || true)"
 done
 echo "ALL-DONE$RES"
