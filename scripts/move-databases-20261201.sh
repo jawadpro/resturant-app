@@ -10,10 +10,16 @@ P=/opt/alt/php83/usr/bin/php
 if [ ! -x "$P" ]; then P=php; fi
 val() { grep "^$1=" "$2" | head -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"; }
 setenv() { if grep -q "^$2=" "$1"; then sed -i "s#^$2=.*#$2=$3#" "$1"; else printf '%s=%s\n' "$2" "$3" >> "$1"; fi; }
-counts() { # host user db password -> "table=rows ..."
-  for t in $(MYSQL_PWD="$4" mysql -N -B -h "$1" -u "$2" "$3" -e 'SHOW TABLES'); do
-    printf '%s=%s ' "$t" "$(MYSQL_PWD="$4" mysql -N -B -h "$1" -u "$2" "$3" -e "SELECT COUNT(*) FROM \`$t\`")"
+q() { # host user db password sql -> output; one connection, retried (the host limits rapid connections)
+  for i in 1 2 3 4 5; do
+    if out=$(MYSQL_PWD="$4" mysql -N -B -h "$1" -u "$2" "$3" -e "$5" 2>/dev/null); then printf '%s' "$out"; return 0; fi
+    sleep 5
   done
+  return 1
+}
+counts() { # host user db password tables -> "table=rows ..." in one query
+  sql=""; for t in $5; do sql="$sql${sql:+ UNION ALL }SELECT CONCAT('$t=', COUNT(*)) FROM \`$t\`"; done
+  q "$1" "$2" "$3" "$4" "$sql" | tr '\n' ' '
 }
 D=""
 # If anything fails part-way, never leave a site in maintenance mode.
@@ -33,8 +39,11 @@ for item in "mfd.barbooks.net:u505258865_mfdprd:${1:-}" "coqtales.barbooks.net:u
   MYSQL_PWD="$OPW" mysqldump --single-transaction --no-tablespaces --routines -h "$H" -u "$OU" "$ODB" > "$F"
   chmod 600 "$F"
   MYSQL_PWD="$NPW" mysql -h "$H" -u "$NDB" "$NDB" < "$F"
-  C1=$(counts "$H" "$OU" "$ODB" "$OPW")
-  C2=$(counts "$H" "$NDB" "$NDB" "$NPW")
+  TABLES=$(q "$H" "$OU" "$ODB" "$OPW" 'SHOW TABLES' | tr '\n' ' ')
+  sleep 3
+  C1=$(counts "$H" "$OU" "$ODB" "$OPW" "$TABLES" || true)
+  sleep 3
+  C2=$(counts "$H" "$NDB" "$NDB" "$NPW" "$TABLES" || true)
   if [ "$C1" != "$C2" ] || [ -z "$C1" ]; then
     (cd "$D" && "$P" artisan up >/dev/null)
     echo "MISMATCH ${site%%.*}: old[$C1] new[$C2] - not switched"; exit 1
