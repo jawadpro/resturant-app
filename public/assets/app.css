@@ -260,3 +260,9 @@ pre.csv{margin:0;font:12px/1.5 ui-monospace,Menlo,monospace;background:var(--sun
 /* sign in: remember me */
 .remember{display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer;line-height:1.35}
 .remember input{width:18px;height:18px;margin:1px 0 0;flex:none;accent-color:var(--brand,#1e4d38)}
+
+/* payroll: per-person payslip button */
+table.pay td.pact{white-space:nowrap;text-align:right}
+table.pay td.pact .btn{margin-right:6px}
+.slipname b{text-decoration:underline;text-decoration-color:var(--line,#c9d3c9);text-underline-offset:3px}
+@media print{table.pay td.pact{display:none}}
