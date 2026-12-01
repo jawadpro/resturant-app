@@ -266,3 +266,5 @@ table.pay td.pact{white-space:nowrap;text-align:right}
 table.pay td.pact .btn{margin-right:6px}
 .slipname b{text-decoration:underline;text-decoration-color:var(--line,#c9d3c9);text-underline-offset:3px}
 @media print{table.pay td.pact{display:none}}
+.slipm{display:none;margin-top:6px}
+@media (max-width:760px){.slipm{display:inline-flex}table.pay td.pact .btn{display:none}}
