@@ -50,7 +50,7 @@ class InstallController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80'],
             'username' => ['required', 'regex:/^[a-z0-9._-]{1,20}$/'],
-            'password' => ['required', 'string', 'min:8', 'max:200', 'confirmed'],
+            'password' => array_merge(AuthController::passwordRules((string) $request->input('username')), ['confirmed']),
         ]);
         $owner = User::firstOrCreate(['username' => $data['username']], ['name' => $data['name'], 'role' => 'owner', 'password' => $data['password'], 'active' => true]);
 

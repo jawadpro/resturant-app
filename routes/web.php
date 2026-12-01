@@ -8,13 +8,15 @@ use App\Http\Controllers\NightController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\UserController;
+use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Route;
 
 // One-time setup (only when INSTALL_TOKEN is set in .env)
 Route::get('/install', [InstallController::class, 'show']);
 Route::post('/install', [InstallController::class, 'run'])->middleware('throttle:10,1');
 
-Route::middleware('installed')->group(function () {
+// AuthenticateSession: when a password is changed or reset, that person is signed out on every other device.
+Route::middleware(['installed', AuthenticateSession::class])->group(function () {
     Route::get('/', [AppController::class, 'index']);
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:20,1');
     Route::post('/logout', [AuthController::class, 'logout']);

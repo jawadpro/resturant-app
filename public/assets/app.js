@@ -192,17 +192,18 @@ function vLogin() {
       <div><h1>Sign in</h1><p class="muted" style="margin:6px 0 0">Everyone uses the same screen. You’ll see the parts that are yours.</p></div>
       <label class="f" for="lu">Username<input type="text" id="lu" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Your username" required></label>
       <label class="f" for="lp">Password<span class="pw"><input type="password" id="lp" name="password" autocomplete="current-password" placeholder="Your password" required><button type="button" data-act="showpw">Show</button></span></label>
+      <label class="remember"><input type="checkbox" id="lrem"> <span>Keep me signed in for 30 days<br><span class="muted xs">Only on your own phone or computer, not a shared one.</span></span></label>
       <div class="err" id="lerr" role="alert">${esc(UI.loginMsg)}</div>
       <button class="btn pri" type="submit" id="lbtn" style="padding:12px">Sign in</button>
       <p class="muted small" style="margin:0">Forgot your password? Ask ${esc(CFG ? CFG.owner : 'the owner')} to reset it.</p>
     </form></div></div>`;
 }
 async function doLogin() {
-  const u = document.getElementById('lu').value.trim(), p = document.getElementById('lp').value, el = document.getElementById('lerr'), btn = document.getElementById('lbtn');
+  const u = document.getElementById('lu').value.trim(), p = document.getElementById('lp').value, rem = document.getElementById('lrem').checked, el = document.getElementById('lerr'), btn = document.getElementById('lbtn');
   if (!u || !p) { el.textContent = 'Enter your username and password.'; return; }
   btn.disabled = true; btn.textContent = 'Signing in…';
   try {
-    const r = await api('POST', '/login', { username: u, password: p }); setCsrf(r.csrf); UI.loginMsg = '';
+    const r = await api('POST', '/login', { username: u, password: p, remember: rem }); setCsrf(r.csrf); UI.loginMsg = '';
     await load(); UI.view = ME.role === 'staff' ? 'night' : 'dash'; UI.date = TODAY; render(); toast(`Welcome, ${ME.name}`);
   } catch (e) { el.textContent = e.message; btn.disabled = false; btn.textContent = 'Sign in'; document.getElementById('lp').select(); }
 }
@@ -563,14 +564,14 @@ function vUsers() {
   return ['Users', 'Who can sign in, and what they can see.', `<div class="row between"><div class="row"><span class="pill p-draft">Staff: tonight’s form and their own nights</span><span class="pill p-lime">Manager: approve nights, prepare payroll</span><span class="pill p-info">Owner: everything, reports and users</span></div><button class="btn pri" data-act="adduser">${ic('plus', 17)} Add user</button></div>
     <section class="card"><div class="tbl"><table><thead><tr><th>Name</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>`];
 }
-function genPw() { const w = ['mango', 'lotus', 'sunset', 'bamboo', 'coral', 'orchid', 'pepper', 'island', 'harbor', 'jasmine', 'papaya', 'lagoon']; const a = new Uint32Array(3); crypto.getRandomValues(a); return `${w[a[0] % w.length]}-${w[a[1] % w.length]}${10 + a[2] % 90}`; }
+function genPw() { const w = ['mango', 'lotus', 'sunset', 'bamboo', 'coral', 'orchid', 'pepper', 'island', 'harbor', 'jasmine', 'papaya', 'lagoon', 'tiger', 'river', 'lantern', 'coconut', 'durian', 'temple', 'monsoon', 'gecko', 'basil', 'ginger', 'lime', 'pearl', 'bridge', 'candle', 'falcon', 'meadow', 'rocket', 'violet', 'walnut', 'canyon', 'breeze', 'copper', 'maple', 'pebble', 'sailor', 'summit', 'thunder', 'willow']; const a = new Uint32Array(4); crypto.getRandomValues(a); return `${w[a[0] % w.length]}-${w[a[1] % w.length]}-${w[a[2] % w.length]}${10 + a[3] % 90}`; }
 function addUserModal() {
   modal(`<div class="row between"><h3>Add a user</h3><button class="x" data-act="mclose">✕</button></div>
     <form id="uform" style="display:flex;flex-direction:column;gap:12px">
       <label class="f" for="un">Full name<input type="text" id="un" required maxlength="80" autocomplete="off"></label>
       <label class="f" for="uu">Username<input type="text" id="uu" required maxlength="20" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
       <label class="f" for="ur">Role<select id="ur"><option value="staff">Staff: enters the nightly form</option><option value="manager">Manager: approves nights, prepares payroll</option><option value="owner">Owner: everything</option></select></label>
-      <label class="f" for="upw">Password<div class="row" style="flex-wrap:nowrap"><input type="text" id="upw" required minlength="8" value="${genPw()}" autocomplete="off"><button type="button" class="btn sm" data-act="genpw">New</button></div></label>
+      <label class="f" for="upw">Password<div class="row" style="flex-wrap:nowrap"><input type="text" id="upw" required minlength="10" value="${genPw()}" autocomplete="off"><button type="button" class="btn sm" data-act="genpw">New</button></div></label>
       <div class="err" id="uerr"></div>
       <div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">Cancel</button><button class="btn pri" type="submit">Create login</button></div></form>`);
   setTimeout(() => document.getElementById('un')?.focus(), 0);
@@ -586,7 +587,7 @@ function myPwModal() {
   modal(`<div class="row between"><h3>Change your password</h3><button class="x" data-act="mclose">✕</button></div>
     <form id="pwform" style="display:flex;flex-direction:column;gap:12px">
       <label class="f" for="pc">Current password<input type="password" id="pc" required autocomplete="current-password"></label>
-      <label class="f" for="pn">New password <span class="muted xs" style="font-weight:400">at least 8 characters</span><input type="password" id="pn" required minlength="8" autocomplete="new-password"></label>
+      <label class="f" for="pn">New password <span class="muted xs" style="font-weight:400">at least 10 characters, e.g. three words like mango-harbor-lotus</span><input type="password" id="pn" required minlength="10" autocomplete="new-password"></label>
       <div class="err" id="pwerr"></div>
       <div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost" data-act="mclose">Cancel</button><button class="btn pri" type="submit">Change password</button></div></form>`);
 }

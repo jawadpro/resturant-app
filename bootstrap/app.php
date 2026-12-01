@@ -19,6 +19,9 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         // Hostinger sits behind a proxy; trust it so HTTPS and client IPs are detected correctly.
         $middleware->trustProxies(at: '*');
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+        // Signed out (e.g. password changed on another device): back to the sign-in page.
+        $middleware->redirectGuestsTo('/');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // API calls get short JSON errors the app can show, never a stack trace.

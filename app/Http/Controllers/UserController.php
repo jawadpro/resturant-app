@@ -13,8 +13,13 @@ class UserController extends Controller
 {
     public static function generatePassword(): string
     {
-        $words = ['mango', 'lotus', 'sunset', 'bamboo', 'coral', 'orchid', 'pepper', 'island', 'harbor', 'jasmine', 'papaya', 'lagoon'];
-        return $words[random_int(0, count($words) - 1)].'-'.$words[random_int(0, count($words) - 1)].random_int(10, 99);
+        // Three random words and two digits: easy to type on a phone, about 7 million combinations.
+        $words = ['mango', 'lotus', 'sunset', 'bamboo', 'coral', 'orchid', 'pepper', 'island', 'harbor', 'jasmine', 'papaya', 'lagoon',
+            'tiger', 'river', 'lantern', 'coconut', 'durian', 'temple', 'monsoon', 'gecko', 'basil', 'ginger', 'lime', 'pearl',
+            'bridge', 'candle', 'falcon', 'meadow', 'rocket', 'violet', 'walnut', 'canyon', 'breeze', 'copper', 'maple', 'pebble',
+            'sailor', 'summit', 'thunder', 'willow'];
+        $w = fn () => $words[random_int(0, count($words) - 1)];
+        return $w().'-'.$w().'-'.$w().random_int(10, 99);
     }
 
     private function list()
@@ -29,11 +34,10 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:80'],
             'username' => ['required', 'string', 'regex:/^[a-z0-9._-]{1,20}$/', Rule::unique('users', 'username')],
             'role' => ['required', Rule::in(User::ROLES)],
-            'password' => ['required', 'string', 'min:8', 'max:200'],
-        ], [
+            'password' => AuthController::passwordRules((string) $request->input('username')),
+        ], AuthController::passwordMessages() + [
             'username.regex' => 'Usernames use 1–20 letters or numbers, no spaces.',
             'username.unique' => 'That username is taken. Try another.',
-            'password.min' => 'Passwords need at least 8 characters.',
         ]);
         $u = User::create($data + ['active' => true]);
         Activity::log($request->user()->name, "added {$u->name} as ".$u->role);
@@ -44,8 +48,7 @@ class UserController extends Controller
     {
         abort_if($user->id === $request->user()->id, 422, 'Change your own password from your account menu.');
         $pw = self::generatePassword();
-        $user->password = $pw;
-        $user->save();
+        AuthController::setPassword($user, $pw);   // signs them out on every device
         Activity::log($request->user()->name, "reset {$user->name}’s password");
         return response()->json(['password' => $pw, 'user' => $user->toPublic()]);
     }
@@ -57,6 +60,7 @@ class UserController extends Controller
             abort(422, 'There must always be at least one owner who can sign in.');
         }
         $user->active = ! $user->active;
+        if (! $user->active) $user->setRememberToken(Str::random(60));   // "remember me" stops working at once
         $user->save();
         Activity::log($request->user()->name, ($user->active ? 'turned on ' : 'turned off ')."{$user->name}’s login");
         return response()->json(['users' => $this->list()]);
