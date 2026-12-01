@@ -35,6 +35,8 @@ Route::middleware('installed')->group(function () {
         Route::post('/api/nights/{date}/send-back', [NightController::class, 'sendBack']);
         Route::post('/api/nights/{date}/close', [NightController::class, 'close']);
         Route::delete('/api/nights/{date}', [NightController::class, 'unclose']);
+        Route::get('/api/payroll/periods', [PayrollController::class, 'periods']);
+        Route::get('/api/payroll/periods/{period}', [PayrollController::class, 'show']);
         Route::patch('/api/payroll/lines/{line}', [PayrollController::class, 'updateLine']);
         Route::post('/api/payroll/lines', [PayrollController::class, 'addPerson']);
         Route::delete('/api/payroll/lines/{line}', [PayrollController::class, 'removePerson']);

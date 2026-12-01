@@ -31,6 +31,7 @@ class PayrollPeriod extends Model
             'end' => $this->end_date->format('Y-m-d'),
             'status' => $this->status,
             'approvedBy' => $this->approved_by,
+            'approvedAt' => $this->approved_at?->timezone(config('books.timezone'))->format('Y-m-d H:i'),
             'rows' => $this->lines->map(fn ($l) => $l->toApp())->values()->all(),
         ];
     }

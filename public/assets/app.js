@@ -129,7 +129,7 @@ const I = {
   rcpt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', wallet: '<path d="M4 7h14a2 2 0 0 1 2 2v9H6a2 2 0 0 1-2-2z"/><path d="M4 7l11-3v3M16 13h2"/>',
-  out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>', dl: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', upl: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>', key: '<circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M16 6l3 3"/>'
+  out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>', dl: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', print: '<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/>', upl: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>', key: '<circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M16 6l3 3"/>'
 };
 const ic = (k, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
 const pill = st => `<span class="pill p-${st}">${th() ? ST_TH[st] : ST[st]}</span>`;
@@ -395,27 +395,94 @@ function vEntry() {
 }
 
 /* ---------- payroll ---------- */
+const PV = () => UI.payView || PAY;
+function payList() {
+  if (UI.payList !== undefined || !PAY) return;
+  UI.payList = null;
+  api('GET', '/api/payroll/periods').then(r => { UI.payList = r.periods; if (UI.view === 'payroll') render(); }).catch(() => { UI.payList = []; });
+}
 function vPayroll() {
   if (!PAY) return ['Payroll', '', `<section class="card empty"><p class="muted">No pay period yet.</p>${ME.role === 'owner' ? '<button class="btn pri" data-act="paystart">Start a pay period</button>' : ''}</section>`];
-  const lock = PAY.status !== 'draft'; let tg = 0, tp = 0;
-  const rows = PAY.rows.map(r => {
+  payList();
+  const P = PV(), past = P.id !== PAY.id, lock = past || P.status !== 'draft'; let tg = 0, tp = 0;
+  const rows = P.rows.map(r => {
     const p = payCalc(r); tg += p.gross; tp += p.pay;
     const inp = f => `<input type="number" min="0" step="any" value="${r[f] || ''}" placeholder="0" data-pf="${f}" data-id="${r.id}" ${lock ? 'disabled' : ''} aria-label="${f} ${esc(r.n)}">`;
     return `<tr><td><button class="btn ghost sm" style="padding:0" data-act="slip" data-id="${r.id}"><b>${esc(r.n)}</b></button><span class="s2">${esc(r.p || '')}</span></td><td>${inp('m')}</td><td>${inp('abs')}</td><td>${inp('fine')}</td><td>${inp('adv')}</td><td>${inp('rent')}</td><td>${inp('elec')}</td><td class="n" id="pg-${r.id}">${fmtN(p.gross)}</td><td class="n" id="pp-${r.id}"><b>${fmtN(p.pay)}</b></td><td id="pf-${r.id}">${p.carry > 0 ? `<span class="pill p-missing">${fmt(p.carry)} to next pay</span>` : ''}</td><td>${lock ? '' : `<button class="del" data-act="payrm" data-id="${r.id}" aria-label="Remove ${esc(r.n)}">✕</button>`}</td></tr>`;
   }).join('');
   let act = '';
-  if (PAY.status === 'draft') act = ME.role === 'owner' ? `<button class="btn pri" data-act="payapprove">Approve payroll</button>` : `<span class="pill p-submitted">${esc(OWN())} approves when ready</span>`;
-  else act = `<span class="pill p-approved">Approved${PAY.approvedBy ? ` by ${esc(PAY.approvedBy)}` : ''}</span>${ME.role === 'owner' ? ' <button class="btn pri" data-act="paystart">Start next pay period</button>' : ''}`;
+  if (past) act = `<span class="pill ${P.status === 'draft' ? 'p-submitted' : 'p-approved'}">${P.status === 'draft' ? 'Not approved' : `Approved${P.approvedBy ? ` by ${esc(P.approvedBy)}` : ''}`}</span>`;
+  else if (P.status === 'draft') act = ME.role === 'owner' ? `<button class="btn pri" data-act="payapprove">Approve payroll</button>` : `<span class="pill p-submitted">${esc(OWN())} approves when ready</span>`;
+  else act = `<span class="pill p-approved">Approved${P.approvedBy ? ` by ${esc(P.approvedBy)}` : ''}</span>${ME.role === 'owner' ? ' <button class="btn pri" data-act="paystart">Start next pay period</button>' : ''}`;
+  const print = P.rows.length ? `<button class="btn" data-act="payprint">${ic('print', 17)} Print all payslips</button>` : '';
+  const L = UI.payList;
+  const pick = L && L.length > 1 ? `<label class="row small" style="gap:8px">Pay period <select data-paypick aria-label="Pay period">${L.map(x => `<option value="${x.id}" ${x.id === P.id ? 'selected' : ''}>${esc(x.period)}${x.id === PAY.id ? ' (current)' : x.status === 'draft' ? ' (not approved)' : ''}</option>`).join('')}</select></label>` : '';
   const add = lock ? '' : `<form id="payadd" class="row" style="margin-top:14px"><input type="text" id="pa-n" placeholder="Name" required maxlength="80" style="width:160px"><input type="text" id="pa-p" placeholder="Position" maxlength="60" style="width:140px"><input type="number" id="pa-m" placeholder="Monthly salary" min="0" required style="width:150px"><button class="btn sm" type="submit">${ic('plus', 16)} Add person</button></form>`;
-  return ['Payroll', `${PAY.period} · half-month pay`, `<div class="row between"><p class="muted small" style="margin:0;max-width:70ch">Half the monthly salary, minus days off (monthly × 12 ÷ 365 per day) and late fines, gives gross. Rent, electricity and advances come off to give net pay. Anything owed beyond that carries to the next pay. Tap a name for the payslip.</p><div class="row">${act}</div></div>
+  const banner = past ? `<div class="banner b-info">You’re looking at a past pay period. It can’t be changed here, but you can open and print its payslips. <button class="btn sm" data-act="paycur">Back to current pay period</button></div>` : '';
+  return ['Payroll', `${P.period} · half-month pay`, `${banner}<div class="row between"><p class="muted small" style="margin:0;max-width:70ch">Half the monthly salary, minus days off (monthly × 12 ÷ 365 per day) and late fines, gives gross. Rent, electricity and advances come off to give net pay. Anything owed beyond that carries to the next pay. Tap a name for the payslip.</p><div class="row">${pick}${print}${act}</div></div>
     <section class="card"><div class="tbl"><table class="pay"><thead><tr><th>Staff</th><th>Monthly</th><th>Days off</th><th>Late fine</th><th>Advance</th><th>Rent</th><th>Electric</th><th class="n">Gross</th><th class="n">Net pay</th><th></th><th></th></tr></thead>
-    <tbody>${rows}<tr class="tot"><td>${PAY.rows.length} staff</td><td colspan="6"></td><td class="n" id="pg-t">${fmtN(tg)}</td><td class="n" id="pp-t">${fmtN(tp)}</td><td></td><td></td></tr></tbody></table></div>${add}</section>`];
+    <tbody>${rows}<tr class="tot"><td>${P.rows.length} staff</td><td colspan="6"></td><td class="n" id="pg-t">${fmtN(tg)}</td><td class="n" id="pp-t">${fmtN(tp)}</td><td></td><td></td></tr></tbody></table></div>${add}</section>`];
+}
+/** Payslip lines, shared by the on-screen slip and the printed one. */
+function slipLines(r) {
+  const p = payCalc(r), out = [['Half-month salary', 'เงินเดือนครึ่งเดือน', p.half, '']];
+  if (p.absDed) out.push([`Days off (${r.abs})`, 'หักขาดงาน', -p.absDed, '']);
+  if (n0(r.fine)) out.push(['Late fine', 'ปรับมาสาย', -n0(r.fine), '']);
+  out.push(['Gross pay', 'รวมก่อนหัก', p.gross, 't']);
+  if (p.rent) out.push(['Room rent', 'ค่าห้อง', -p.rent, '']);
+  if (p.elec) out.push(['Electricity', 'ค่าไฟ', -p.elec, '']);
+  if (p.adv) out.push(['Advance repaid', 'หักเงินเบิก', -p.adv, '']);
+  out.push(['Net pay', 'รับสุทธิ', p.pay, 'net']);
+  return { p, lines: out };
 }
 function slip(id) {
-  const r = PAY.rows.find(x => String(x.id) === String(id)), p = payCalc(r); const L = (a, b, c = '') => `<div class="r ${c}"><span>${a}</span><span>${b}</span></div>`;
-  modal(`<div class="row between"><div><span class="xs muted" style="font-weight:700;letter-spacing:.06em">PAYSLIP · สลิปเงินเดือน</span><h3>${esc(r.n)} · ${esc(r.p || '')}</h3><span class="small muted">${esc(CFG.business)} · ${PAY.period}</span></div><button class="x" data-act="mclose">✕</button></div>
-  <div class="slip">${L('Half-month salary · เงินเดือน', fmtN(p.half))}${p.absDed ? L(`Days off (${r.abs}) · ขาดงาน`, '−' + fmtN(p.absDed)) : ''}${n0(r.fine) ? L('Late fine · ปรับมาสาย', '−' + fmtN(r.fine)) : ''}${L('Gross · รวม', fmtN(p.gross), 't')}
-  ${p.rent ? L('Room rent · ค่าห้อง', '−' + fmtN(p.rent)) : ''}${p.elec ? L('Electricity · ค่าไฟ', '−' + fmtN(p.elec)) : ''}${p.adv ? L('Advance repaid · หักเงินเบิก', '−' + fmtN(p.adv)) : ''}${L('Net pay · รับสุทธิ', fmt(p.pay), 't')}${p.carry ? L('Carried to next pay · ยกไปงวดหน้า', fmt(p.carry)) : ''}</div>`);
+  const P = PV(), r = P.rows.find(x => String(x.id) === String(id)), { p, lines } = slipLines(r);
+  const L = ([en, th, v, c]) => `<div class="r ${c === 'net' ? 't' : c}"><span>${en} · ${th}</span><span>${c === 'net' ? fmt(v) : (v < 0 ? '−' : '') + fmtN(Math.abs(v))}</span></div>`;
+  modal(`<div class="row between"><div><span class="xs muted" style="font-weight:700;letter-spacing:.06em">PAYSLIP · สลิปเงินเดือน</span><h3>${esc(r.n)}${r.p ? ' · ' + esc(r.p) : ''}</h3><span class="small muted">${esc(CFG.business)} · ${P.period}</span></div><button class="x" data-act="mclose">✕</button></div>
+  <div class="slip">${lines.map(L).join('')}${p.carry ? `<div class="r"><span>Carried to next pay · ยกไปงวดหน้า</span><span>${fmt(p.carry)}</span></div>` : ''}</div>
+  <div class="row" style="justify-content:flex-end"><button class="btn" data-act="slipprint" data-id="${r.id}">${ic('print', 17)} Print / save PDF</button></div>`);
+}
+/** Opens a printable page of payslips (one per person) that can be printed or saved as a PDF. */
+function printSlips(rows, P) {
+  const d = s => { const [y, m, dd] = s.split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
+  const money = v => fmt(v);  // whole baht, the same figures as the payroll screen
+  const approved = P.status !== 'draft';
+  const one = r => { const { p, lines } = slipLines(r); return `<article class="ps">
+    <header><div><div class="biz">${esc(CFG.business)}</div><div class="sub">${esc(CFG.app || '')}</div></div><div class="ttl">PAYSLIP<br><span>สลิปเงินเดือน</span></div></header>
+    ${approved ? '' : '<div class="draft">DRAFT · NOT YET APPROVED · ยังไม่อนุมัติ</div>'}
+    <table class="who"><tr><th>Employee · ชื่อ</th><td>${esc(r.n)}</td><th>Pay period · งวด</th><td>${d(P.start)} – ${d(P.end)}</td></tr>
+    <tr><th>Position · ตำแหน่ง</th><td>${esc(r.p || '—')}</td><th>Monthly salary · เงินเดือน</th><td>${money(n0(r.m))}</td></tr></table>
+    <table class="amt"><thead><tr><th>Description · รายการ</th><th class="n">Amount (THB) · จำนวนเงิน</th></tr></thead><tbody>
+    ${lines.map(([en, th, v, c]) => `<tr class="${c}"><td>${en} <span class="th">${th}</span></td><td class="n">${money(v)}</td></tr>`).join('')}
+    ${p.carry ? `<tr class="note"><td>Still owed, carried to next pay <span class="th">ยกไปหักงวดหน้า</span></td><td class="n">${money(p.carry)}</td></tr>` : ''}
+    </tbody></table>
+    <footer><div>${approved ? `Approved by ${esc(P.approvedBy || OWN())}${P.approvedAt ? ' on ' + d(P.approvedAt.slice(0, 10)) : ''}` : 'Not yet approved'}</div>
+    <div class="sign"><span>Received by · ผู้รับเงิน</span><span>Date · วันที่</span></div></footer></article>`; };
+  const title = `Payslips ${P.period}`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>
+  *{box-sizing:border-box}body{margin:0;background:#eef0ec;color:#17201a;font:14px/1.45 "Segoe UI",Tahoma,"Noto Sans Thai","Sarabun",system-ui,sans-serif}
+  .bar{position:sticky;top:0;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;background:#1e4d38;color:#fff}
+  .bar button{font:inherit;font-weight:700;padding:10px 18px;border:0;border-radius:10px;background:#fff;color:#1e4d38;cursor:pointer}
+  .wrap{max-width:760px;margin:0 auto;padding:16px}
+  .ps{background:#fff;border:1px solid #cfd6cf;border-radius:10px;padding:22px 24px;margin:0 0 16px;break-inside:avoid;page-break-inside:avoid}
+  header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #1e4d38;padding-bottom:10px;margin-bottom:12px}
+  .biz{font-size:18px;font-weight:800}.sub{color:#5b675f;font-size:12px}.ttl{text-align:right;font-weight:800;letter-spacing:.08em;color:#1e4d38}.ttl span{font-size:12px;letter-spacing:0;font-weight:600}
+  .draft{background:#fff4d6;border:1px solid #e6c46b;color:#7a5600;font-weight:700;font-size:12px;text-align:center;padding:4px;border-radius:6px;margin-bottom:10px}
+  table{width:100%;border-collapse:collapse}.who th{text-align:left;font-weight:600;color:#5b675f;font-size:12px;padding:3px 8px 3px 0;white-space:nowrap}.who td{padding:3px 12px 3px 0;font-weight:600}
+  .amt{margin-top:12px}.amt th{text-align:left;font-size:12px;color:#5b675f;border-bottom:1px solid #cfd6cf;padding:6px 0}.amt td{padding:7px 0;border-bottom:1px dashed #d9dfd9}
+  .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.th{color:#5b675f;font-size:12px;margin-left:6px}
+  tr.t td{font-weight:700;border-top:1px solid #17201a}tr.net td{font-weight:800;font-size:16px;border-top:2px solid #17201a;border-bottom:0;padding-top:10px}tr.note td{color:#9a3b1e;font-size:13px;border-bottom:0}
+  footer{margin-top:18px;font-size:12px;color:#5b675f}.sign{display:flex;gap:24px;margin-top:30px}.sign span{flex:1;border-top:1px solid #17201a;padding-top:4px}
+  @media (max-width:560px){.ps{padding:16px}.who tr{display:grid;grid-template-columns:auto 1fr}.who th,.who td{padding:2px 6px 2px 0}}
+  @page{size:A4;margin:12mm}
+  @media print{body{background:#fff;font-size:12px}.bar{display:none}.wrap{padding:0;max-width:none}.ps{border:1px solid #999;border-radius:0;margin:0 0 8mm;padding:12px 16px}.ps:nth-of-type(2n){break-after:page;page-break-after:always}
+  header{padding-bottom:6px;margin-bottom:8px}.biz{font-size:16px}.amt{margin-top:8px}.amt td{padding:3px 0}tr.net td{font-size:14px;padding-top:6px}footer{margin-top:10px}.sign{margin-top:22px}}
+  </style></head><body><div class="bar"><span>${rows.length === 1 ? `Payslip for ${esc(rows[0].n)}` : `${rows.length} payslips`} · ${esc(P.period)}</span><button onclick="print()">Print / Save as PDF</button></div>
+  <div class="wrap">${rows.map(one).join('')}</div><script>if(matchMedia('(pointer:fine)').matches)addEventListener('load',function(){setTimeout(print,300)})<\/script></body></html>`;
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  const w = window.open(url, '_blank');
+  if (!w) location.href = url;
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 const payTimers = {};
 
@@ -571,10 +638,13 @@ document.addEventListener('click', e => {
     case 'sendback': return act(async () => { await saveNow(); await api('POST', `/api/nights/${UI.date}/send-back`); toast('Sent back'); await reload(); });
     case 'approve': return act(async () => { await saveNow(); await api('POST', `/api/nights/${UI.date}/approve`); toast('Approved and locked'); await reload(); });
     case 'reopen': return confirmModal('Reopen this night?', 'It goes back to “Waiting for approval” so it can be changed.', 'Reopen', async () => { await api('POST', `/api/nights/${UI.date}/reopen`); await reload(); });
-    case 'payapprove': return confirmModal('Approve payroll?', `Net pay for ${PAY.period} comes to ${fmt(PAY.rows.reduce((s, r) => s + payCalc(r).pay, 0))}.`, 'Approve', async () => { await api('POST', '/api/payroll/approve'); await reload(); toast('Payroll approved'); });
-    case 'paystart': return confirmModal('Start the next pay period?', 'Everyone on payroll is copied in with days off, fines and deductions set to zero.', 'Start', async () => { const r = await api('POST', '/api/payroll/start'); PAY = r.payroll; render(); });
+    case 'payapprove': return confirmModal('Approve payroll?', `Net pay for ${PAY.period} comes to ${fmt(PAY.rows.reduce((s, r) => s + payCalc(r).pay, 0))}.`, 'Approve', async () => { await api('POST', '/api/payroll/approve'); UI.payList = undefined; UI.payView = null; await reload(); toast('Payroll approved'); });
+    case 'paystart': return confirmModal('Start the next pay period?', 'Everyone on payroll is copied in with days off, fines and deductions set to zero.', 'Start', async () => { const r = await api('POST', '/api/payroll/start'); PAY = r.payroll; UI.payList = undefined; UI.payView = null; render(); });
     case 'payrm': { const r = PAY.rows.find(x => String(x.id) === b.dataset.id); return confirmModal(`Remove ${esc(r.n)} from payroll?`, 'They won’t be included in this or future pay periods.', 'Remove', async () => { const x = await api('DELETE', `/api/payroll/lines/${r.id}`); PAY = x.payroll; render(); }); }
     case 'slip': return slip(b.dataset.id);
+    case 'slipprint': { const P = PV(); return printSlips(P.rows.filter(r => String(r.id) === b.dataset.id), P); }
+    case 'payprint': { const P = PV(); return printSlips(P.rows, P); }
+    case 'paycur': UI.payView = null; break;
     case 'reptype': UI.rep.type = v; UI.preview = null; break;
     case 'repq': UI.rep.from = b.dataset.f; UI.rep.to = b.dataset.t; UI.preview = null; break;
     case 'impfilter': UI.imp.filter = v; break;
@@ -622,6 +692,8 @@ document.addEventListener('change', e => {
       render(); toast(th() ? 'แนบใบเสร็จแล้ว' : 'Receipt added');
     });
   }
+  if (el.dataset.paypick !== undefined) { const id = Number(el.value); if (id === PAY.id) { UI.payView = null; render(); return; }
+    api('GET', `/api/payroll/periods/${id}`).then(r => { UI.payView = r.payroll; render(); }).catch(e => toast(e.message)); return; }
   if (el.id === 'impfile') { const f = el.files && el.files[0]; if (f) impUpload(f); return; }
   if (el.dataset.impsel && UI.imp) { el.checked ? UI.imp.sel.add(el.dataset.impsel) : UI.imp.sel.delete(el.dataset.impsel); render(); return; }
   if (el.dataset.impall && UI.imp) { document.querySelectorAll('[data-impsel]').forEach(c => { el.checked ? UI.imp.sel.add(c.dataset.impsel) : UI.imp.sel.delete(c.dataset.impsel); }); render(); return; }

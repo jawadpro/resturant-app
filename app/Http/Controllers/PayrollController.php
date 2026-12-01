@@ -48,6 +48,22 @@ class PayrollController extends Controller
         return response()->json(['payroll' => $p->fresh('lines')->toApp()]);
     }
 
+    /** Every pay period, newest first, for the history list. */
+    public function periods()
+    {
+        $list = PayrollPeriod::with('lines')->orderByDesc('start_date')->get()->map(fn (PayrollPeriod $p) => [
+            'id' => $p->id, 'period' => $p->label(), 'start' => $p->start_date->format('Y-m-d'), 'status' => $p->status,
+            'approvedBy' => $p->approved_by, 'staff' => $p->lines->count(),
+        ]);
+        return response()->json(['periods' => $list]);
+    }
+
+    /** One pay period with its lines, to view and reprint past payslips. */
+    public function show(PayrollPeriod $period)
+    {
+        return response()->json(['payroll' => $period->load('lines')->toApp()]);
+    }
+
     public function start(Request $request)
     {
         $cur = $this->current();
