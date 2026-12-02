@@ -6,6 +6,7 @@
 let TODAY = '', FIRST = '', CFG = null, ME = null, NIGHTS = {}, PAY = null, ACT = [], USERS = [], LASTCOUNT = null, PENDING = 0;
 let INC = [], EXP = [], EXPK = {}, INCK = {}, MONTHS = [];
 const UI = { lang: 'en', view: 'dash', month: '', date: '', rep: { type: 'daily', from: '', to: '' }, preview: null, imp: null, loginMsg: '' };
+try { UI.entView = localStorage.getItem('books-entview') || 'list'; } catch (x) { UI.entView = 'list'; }
 try { UI.lang = localStorage.getItem('mfd-lang') || 'en'; } catch (e) {}
 
 /* ---------- utils ---------- */
@@ -295,12 +296,40 @@ function vEntries() {
     const c = dayCalc(d);
     rows.push(`<tr class="click" data-act="open" data-v="${ds}"><td><b>${shortD(ds)}</b><span class="s2">${DOW[dO(ds).getUTCDay()]}</span></td><td>${esc(d.by || '')}</td><td class="n">${d.status === 'closed' ? '—' : fmtN(c.sales)}</td><td class="n">${d.status === 'closed' ? '—' : fmtN(c.pl)}</td><td class="n">${c.variance == null ? '<span class="muted">—</span>' : Math.abs(c.variance) <= 20 ? '<span style="color:var(--good)">OK</span>' : `<span class="neg">${fmt(c.variance)}</span>`}</td><td>${pill(d.status)}</td><td class="n"><button class="btn sm ${d.status === 'submitted' ? 'pri' : ''}">${d.status === 'submitted' ? 'Review' : 'Open'}</button></td></tr>`);
   }
-  const body = `${monthPick(ym)}
-    <div class="row"><span class="pill p-approved">${cA} approved</span><span class="pill p-submitted">${cW} waiting</span><span class="pill p-missing">${cM} nothing entered</span></div>
-    <section class="card">${rows.length ? `<div class="tbl"><table><thead><tr><th>Night</th><th>Entered by</th><th class="n">Sales</th><th class="n">Costs</th><th class="n">Till</th><th>Status</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '<p class="muted">No nights in this month yet.</p>'}</section>`;
+  const cal = UI.entView === 'cal';
+  const body = `<div class="ent-top">${monthPick(ym)}<div class="seg" role="group" aria-label="View"><button data-act="entview" data-v="list" aria-pressed="${!cal}">${ic('list', 15)} List</button><button data-act="entview" data-v="cal" aria-pressed="${cal}">${ic('cal', 15)} Calendar</button></div></div>
+    <div class="row"><span class="pill p-approved">${cA} approved</span><span class="pill p-submitted">${cW} waiting</span><span class="pill p-missing">${cM} nothing entered</span>${cal ? `<span class="seg sm" style="margin-left:auto"><button data-act="calmode" data-v="status" aria-pressed="${UI.calMode !== 'heat'}">Status</button><button data-act="calmode" data-v="heat" aria-pressed="${UI.calMode === 'heat'}">Busy nights</button></span>` : ''}</div>
+    ${cal ? calView(ym) : `<section class="card">${rows.length ? `<div class="tbl"><table><thead><tr><th>Night</th><th>Entered by</th><th class="n">Sales</th><th class="n">Costs</th><th class="n">Till</th><th>Status</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '<p class="muted">No nights in this month yet.</p>'}</section>`}`;
   return ['Daily entries', 'Every night of the month. Open one to check and approve it.', body];
 }
 
+
+const kfmt = v => Math.abs(v) >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(Math.round(v));
+function calView(ym) {
+  const [y, m] = ym.split('-').map(Number), n = daysIn(y, m), first = (dO(`${ym}-01`).getUTCDay() + 6) % 7, heat = UI.calMode === 'heat';
+  const info = {}; let max = 0;
+  for (let i = 1; i <= n; i++) { const ds = `${ym}-${String(i).padStart(2, '0')}`, d = NIGHTS[ds]; let st = ds > TODAY ? 'future' : statusOf(ds); if (!d && ds < FIRST) st = 'none';
+    const c = d && d.status !== 'closed' ? dayCalc(d) : null; info[ds] = { st, d, c }; if (c && c.sales > max) max = c.sales; }
+  const cells = []; for (let i = 0; i < first; i++) cells.push(null); for (let i = 1; i <= n; i++) cells.push(`${ym}-${String(i).padStart(2, '0')}`); while (cells.length % 7) cells.push(null);
+  const lab = { approved: 'Approved', submitted: 'Waiting', missing: 'Nothing entered', closed: 'Closed', draft: 'Being entered', future: '', none: '' };
+  let html = ''; const sel = UI.calSel && UI.calSel.startsWith(ym) ? UI.calSel : null;
+  for (let w = 0; w < cells.length / 7; w++) {
+    let ws = 0, wp = 0;
+    for (let j = 0; j < 7; j++) { const ds = cells[w * 7 + j]; if (!ds) { html += '<div class="cd out"></div>'; continue; }
+      const { st, c } = info[ds], warn = c && c.variance != null && Math.abs(c.variance) > 20; if (c) { ws += c.sales; wp += c.sales - c.pl; }
+      const lvl = heat && c && max ? Math.ceil(c.sales / max * 5) : 0;
+      html += `<button class="cd s-${st}${heat ? ' heat h' + lvl : ''}${ds === TODAY ? ' today' : ''}${ds === sel ? ' sel' : ''}" data-act="calday" data-v="${ds}"${st === 'future' || st === 'none' ? ' disabled' : ''} title="${shortD(ds)} · ${lab[st]}">
+        <span class="cd-h"><b>${+ds.slice(8)}</b>${warn ? '<span class="cd-w" title="Till short or over">!</span>' : ''}<i class="cd-dot"></i></span>
+        ${c ? `<span class="cd-s tn">${fmt(c.sales)}</span><span class="cd-p tn ${c.sales - c.pl < 0 ? 'neg' : ''}">${fmtN(c.sales - c.pl)} profit</span><span class="cd-k tn">${kfmt(c.sales)}</span>` : `<span class="cd-l">${lab[st]}</span>`}</button>`; }
+    html += `<div class="cd wk"><small>Week</small><span class="tn">${ws ? fmt(ws) : '—'}</span><span class="tn cd-p">${ws ? fmtN(wp) + ' profit' : ''}</span></div>`;
+  }
+  let panel = '';
+  if (sel) { const { st, d, c } = info[sel];
+    panel = `<div class="cal-sel"><div><b>${DOW[dO(sel).getUTCDay()]} ${shortD(sel)}</b> ${pill(st === 'missing' ? 'missing' : d ? d.status : st)}${c ? `<div class="muted small">Sales ${fmt(c.sales)} · Costs ${fmt(c.pl)} · Profit ${fmt(c.sales - c.pl)}${c.variance != null && Math.abs(c.variance) > 20 ? ` · <span class="neg">Till ${fmt(c.variance)}</span>` : ''}</div>` : ''}</div>
+      <div class="row">${d ? `<button class="btn sm pri" data-act="open" data-v="${sel}">${d.status === 'submitted' ? 'Review' : 'Open'}</button>` : `<button class="btn sm pri" data-act="startday" data-v="${sel}">Add entry</button><button class="btn sm" data-act="closeday" data-v="${sel}">Mark closed</button>`}</div></div>`; }
+  const key = heat ? `<span>Quiet</span><i class="cd-dot h1"></i><i class="cd-dot h2"></i><i class="cd-dot h3"></i><i class="cd-dot h4"></i><i class="cd-dot h5"></i><span>Busy</span>` : `<span><i class="cd-dot k-approved"></i>Approved</span><span><i class="cd-dot k-submitted"></i>Waiting</span><span><i class="cd-dot k-missing"></i>Nothing entered</span><span><i class="cd-dot k-closed"></i>Closed</span><span><b class="cd-w">!</b> Till short/over</span>`;
+  return `<section class="card cal"><div class="cal-g">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="cal-dh">${d}</div>`).join('')}<div class="cal-dh wk">Week</div>${html}</div>${panel}<div class="cal-key">${key}</div></section>`;
+}
 /* ---------- entry form ---------- */
 function canEdit(d) { if (!d) return false; if (ME.role === 'staff') return d.status === 'draft' && UI.date === TODAY; return d.status === 'draft' || d.status === 'submitted'; }
 const mi = (id, v, dis, attrs = '') => `<div class="money"><input type="number" inputmode="decimal" min="0" step="any" id="${id}" value="${v == null || v === '' ? '' : v}" ${dis ? 'disabled' : ''} ${attrs} placeholder="0"></div>`;
@@ -723,6 +752,9 @@ document.addEventListener('click', e => {
     case 'lang': UI.lang = v; try { localStorage.setItem('mfd-lang', v); } catch (x) {} break;
     case 'go': UI.view = v; if (v === 'night') UI.date = TODAY; window.scrollTo(0, 0); break;
     case 'mpopen': return openMonthPop(b);
+    case 'entview': UI.entView = v; UI.calSel = null; try { localStorage.setItem('books-entview', v); } catch (x) {} break;
+    case 'calmode': UI.calMode = v; break;
+    case 'calday': { const d0 = NIGHTS[v]; if (d0 && !matchMedia('(max-width:620px)').matches) { if (SAVE.dirty) saveNow(); UI.date = v; UI.view = 'entry'; window.scrollTo(0, 0); break; } UI.calSel = UI.calSel === v ? null : v; break; }
     case 'month': if (!v) return; closeMonthPop(); UI.month = v; break;
     case 'open': if (SAVE.dirty) { saveNow(); } UI.date = v; UI.view = (ME.role === 'staff' && v === TODAY && NIGHTS[v]?.status === 'draft') ? 'night' : 'entry'; window.scrollTo(0, 0); break;
     case 'startday': NIGHTS[v] = newDay(v); UI.date = v; UI.view = 'entry'; break;
