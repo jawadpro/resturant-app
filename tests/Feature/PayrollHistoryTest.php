@@ -30,10 +30,10 @@ class PayrollHistoryTest extends TestCase
         return [$old, $new];
     }
 
-    public function test_managers_list_and_open_past_pay_periods(): void
+    public function test_owner_lists_and_opens_past_pay_periods(): void
     {
         [$old, $new] = $this->periods();
-        $q = $this->user('manager', 'q');
+        $q = $this->user('owner', 'ron2');
         $this->actingAs($q)->getJson('/api/payroll/periods')->assertOk()
             ->assertJsonPath('periods.0.id', $new->id)->assertJsonPath('periods.1.id', $old->id)
             ->assertJsonPath('periods.1.status', 'approved')->assertJsonPath('periods.1.staff', 1);
@@ -71,7 +71,12 @@ class PayrollHistoryTest extends TestCase
         $sheet = $z->getFromName('xl/worksheets/sheet1.xml'); $z->close(); @unlink($f);
         $this->assertStringContainsString('Income and expenditure report', $sheet);
         $this->assertStringContainsString('Salaries (incl. approved payroll)', $sheet);
-        $this->actingAs($this->user('manager', 'q'))->getJson('/api/bootstrap')->assertOk()->assertJsonCount(1, 'payCosts');
+        // Managers and cashiers do daily input only: no salaries or payroll.
+        $q = $this->user('manager', 'q');
+        $this->actingAs($q)->getJson('/api/bootstrap')->assertOk()->assertJsonMissingPath('payCosts')->assertJsonMissingPath('payroll');
+        $this->actingAs($q)->getJson('/api/payroll/periods')->assertForbidden();
+        $this->actingAs($q)->patchJson('/api/payroll/lines/1', ['abs' => 0])->assertForbidden();
+        $this->actingAs($q)->get('/reports/pl.xlsx')->assertForbidden();
         $this->actingAs($this->user('staff', 'donut'))->getJson('/api/bootstrap')->assertOk()->assertJsonMissingPath('payCosts');
     }
 }

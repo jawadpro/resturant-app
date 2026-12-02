@@ -43,11 +43,12 @@ class AppController extends Controller
             'lastCount' => ($c = Night::whereDate('date', '<', $today)->whereNotNull('counted')->orderByDesc('date')->value('counted')) === null ? null : (float) $c,
         ];
         if ($user->canManage()) {
-            $out['payroll'] = PayrollPeriod::with('lines')->latest('start_date')->first()?->toApp();
-            Books::forgetPayrollCosts(); $out['payCosts'] = Books::payrollCosts();
             $out['activity'] = Activity::latest('id')->limit(30)->get()->map->toApp()->values();
         }
+        // Salaries and profit figures are for the owner only.
         if ($user->isOwner()) {
+            $out['payroll'] = PayrollPeriod::with('lines')->latest('start_date')->first()?->toApp();
+            Books::forgetPayrollCosts(); $out['payCosts'] = Books::payrollCosts();
             $out['pendingUpdates'] = count(self::pendingMigrations());
             $out['users'] = User::orderByRaw("CASE role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END")->orderBy('name')->get()->map->toPublic()->values();
         }

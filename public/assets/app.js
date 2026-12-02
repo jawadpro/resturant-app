@@ -152,12 +152,18 @@ function navItems() {
   if (!ME) return [];
   if (ME.role === 'staff') return [['night', th() ? 'คืนนี้' : 'Tonight', 'night'], ['mine', th() ? 'รายการของฉัน' : 'My entries', 'list']];
   const pend = Object.values(NIGHTS).filter(d => d.status === 'submitted').length;
+  // Managers only do daily input: no Dashboard (profit), Payroll or reports.
+  if (ME.role !== 'owner') return [['entries', 'Daily entries', 'cal', pend]];
   const items = [['dash', 'Dashboard', 'dash'], ['entries', 'Daily entries', 'cal', pend], ['payroll', 'Payroll', 'team']];
-  if (ME.role === 'owner') items.push(['ie', 'Income & expenditure', 'chart', 0, 'I&E'], ['reports', 'Reports', 'rep'], ['import', 'Import', 'upl'], ['users', 'Users', 'users']);
+  items.push(['ie', 'Income & expenditure', 'chart', 0, 'I&E'], ['reports', 'Reports', 'rep'], ['import', 'Import', 'upl'], ['users', 'Users', 'users']);
   return items;
 }
+const OWNER_ONLY = ['dash', 'payroll', 'ie', 'reports', 'import', 'users'];
+const homeView = () => ME.role === 'staff' ? 'night' : ME.role === 'owner' ? 'dash' : 'entries';
+const isOwner = () => ME && ME.role === 'owner';
 function render() {
   const root = document.getElementById('app'); document.documentElement.lang = UI.lang;
+  if (ME && !isOwner() && OWNER_ONLY.includes(UI.view)) UI.view = homeView();
   if (!ME) { root.innerHTML = vLogin(); setTimeout(() => document.getElementById('lu')?.focus(), 0); return; }
   const items = navItems(); if (!items.some(i => i[0] === UI.view) && UI.view !== 'entry') UI.view = items[0][0];
   const V = { ie: vIE, dash: vDash, entries: vEntries, entry: vEntry, payroll: vPayroll, reports: vReports, import: vImport, users: vUsers, night: vNight, mine: vMine }[UI.view];
@@ -209,7 +215,7 @@ async function doLogin() {
   btn.disabled = true; btn.textContent = 'Signing in…';
   try {
     const r = await api('POST', '/login', { username: u, password: p, remember: rem }); setCsrf(r.csrf); UI.loginMsg = '';
-    await load(); UI.view = ME.role === 'staff' ? 'night' : 'dash'; UI.date = TODAY; render(); toast(`Welcome, ${ME.name}`);
+    await load(); UI.view = homeView(); UI.date = TODAY; render(); toast(`Welcome, ${ME.name}`);
   } catch (e) { el.textContent = e.message; btn.disabled = false; btn.textContent = 'Sign in'; document.getElementById('lp').select(); }
 }
 
@@ -380,7 +386,7 @@ function calView(ym) {
   for (let i = 1; i <= n; i++) { const ds = `${ym}-${String(i).padStart(2, '0')}`, d = NIGHTS[ds]; let st = ds > TODAY ? 'future' : statusOf(ds); if (!d && ds < FIRST) st = 'none';
     const c = d && d.status !== 'closed' ? dayCalc(d) : null; info[ds] = { st, d, c }; if (c && c.sales > max) max = c.sales; }
   const cells = []; for (let i = 0; i < first; i++) cells.push(null); for (let i = 1; i <= n; i++) cells.push(`${ym}-${String(i).padStart(2, '0')}`); while (cells.length % 7) cells.push(null);
-  const lab = { approved: 'Approved', submitted: 'Waiting', missing: 'Nothing entered', closed: 'Closed', draft: 'Being entered', future: '', none: '' };
+  const lab = { approved: 'Approved', submitted: 'Waiting', missing: 'Nothing entered', closed: 'Closed', draft: 'Being entered', empty: 'Tonight', future: '', none: '' };
   let html = ''; const sel = UI.calSel && UI.calSel.startsWith(ym) ? UI.calSel : null;
   for (let w = 0; w < cells.length / 7; w++) {
     let ws = 0, wp = 0;
@@ -389,12 +395,12 @@ function calView(ym) {
       const lvl = heat && c && max ? Math.ceil(c.sales / max * 5) : 0;
       html += `<button class="cd s-${st}${heat ? ' heat h' + lvl : ''}${ds === TODAY ? ' today' : ''}${ds === sel ? ' sel' : ''}" data-act="calday" data-v="${ds}"${st === 'future' || st === 'none' ? ' disabled' : ''} title="${shortD(ds)} · ${lab[st]}">
         <span class="cd-h"><b>${+ds.slice(8)}</b>${warn ? '<span class="cd-w" title="Till short or over">!</span>' : ''}<i class="cd-dot"></i></span>
-        ${c ? `<span class="cd-s tn">${fmt(c.sales)}</span><span class="cd-p tn ${c.sales - c.pl < 0 ? 'neg' : ''}">${fmtN(c.sales - c.pl)} profit</span><span class="cd-k tn">${kfmt(c.sales)}</span>` : `<span class="cd-l">${lab[st]}</span>`}</button>`; }
-    html += `<div class="cd wk"><small>Week</small><span class="tn">${ws ? fmt(ws) : '—'}</span><span class="tn cd-p">${ws ? fmtN(wp) + ' profit' : ''}</span></div>`;
+        ${c ? `<span class="cd-s tn">${fmt(c.sales)}</span>${isOwner() ? `<span class="cd-p tn ${c.sales - c.pl < 0 ? 'neg' : ''}">${fmtN(c.sales - c.pl)} profit</span>` : `<span class="cd-p tn">${fmtN(c.pl)} paid out</span>`}<span class="cd-k tn">${kfmt(c.sales)}</span>` : `<span class="cd-l">${lab[st]}</span>`}</button>`; }
+    html += `<div class="cd wk"><small>Week</small><span class="tn">${ws ? fmt(ws) : '—'}</span><span class="tn cd-p">${ws && isOwner() ? fmtN(wp) + ' profit' : ''}</span></div>`;
   }
   let panel = '';
   if (sel) { const { st, d, c } = info[sel];
-    panel = `<div class="cal-sel"><div><b>${DOW[dO(sel).getUTCDay()]} ${shortD(sel)}</b> ${pill(st === 'missing' ? 'missing' : d ? d.status : st)}${c ? `<div class="muted small">Sales ${fmt(c.sales)} · Costs ${fmt(c.pl)} · Profit ${fmt(c.sales - c.pl)}${c.variance != null && Math.abs(c.variance) > 20 ? ` · <span class="neg">Till ${fmt(c.variance)}</span>` : ''}</div>` : ''}</div>
+    panel = `<div class="cal-sel"><div><b>${DOW[dO(sel).getUTCDay()]} ${shortD(sel)}</b> ${pill(st === 'missing' ? 'missing' : d ? d.status : 'draft')}${c ? `<div class="muted small">Sales ${fmt(c.sales)} · Paid out ${fmt(c.pl)}${isOwner() ? ` · Profit ${fmt(c.sales - c.pl)}` : ''}${c.variance != null && Math.abs(c.variance) > 20 ? ` · <span class="neg">Till ${fmt(c.variance)}</span>` : ''}</div>` : ''}</div>
       <div class="row">${d ? `<button class="btn sm pri" data-act="open" data-v="${sel}">${d.status === 'submitted' ? 'Review' : 'Open'}</button>` : `<button class="btn sm pri" data-act="startday" data-v="${sel}">Add entry</button><button class="btn sm" data-act="closeday" data-v="${sel}">Mark closed</button>`}</div></div>`; }
   const key = heat ? `<span>Quiet</span><i class="cd-dot h1"></i><i class="cd-dot h2"></i><i class="cd-dot h3"></i><i class="cd-dot h4"></i><i class="cd-dot h5"></i><span>Busy</span>` : `<span><i class="cd-dot k-approved"></i>Approved</span><span><i class="cd-dot k-submitted"></i>Waiting</span><span><i class="cd-dot k-missing"></i>Nothing entered</span><span><i class="cd-dot k-closed"></i>Closed</span><span><b class="cd-w">!</b> Till short/over</span>`;
   return `<section class="card cal"><div class="cal-g">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="cal-dh">${d}</div>`).join('')}<div class="cal-dh wk">Week</div>${html}</div>${panel}<div class="cal-key">${key}</div></section>`;
@@ -450,7 +456,7 @@ function varPill(c) {
 }
 function sumBar(date, actions, showSave) {
   const c = dayCalc(NIGHTS[date]);
-  return `<div class="sumbar"><div class="figs"><div><small>${th() ? 'ยอดขาย' : 'Sales'}</small><b id="b-s">${fmt(c.sales)}</b></div><div><small>${th() ? 'จ่ายออก' : 'Paid out'}</small><b id="b-e">${fmt(c.pl)}</b></div><div><small>${th() ? 'กำไรคืนนี้' : 'Tonight’s profit'}</small><b id="b-n">${fmt(c.net)}</b></div></div>
+  return `<div class="sumbar"><div class="figs"><div><small>${th() ? 'ยอดขาย' : 'Sales'}</small><b id="b-s">${fmt(c.sales)}</b></div><div><small>${th() ? 'จ่ายออก' : 'Paid out'}</small><b id="b-e">${fmt(c.pl)}</b></div>${isOwner() ? `<div><small>${th() ? 'กำไรคืนนี้' : 'Tonight’s profit'}</small><b id="b-n">${fmt(c.net)}</b></div>` : ''}</div>
     <div class="row">${showSave ? `<span class="small" id="savestate" style="opacity:.8"></span>` : ''}${actions}</div></div>`;
 }
 function upd() {
@@ -919,5 +925,5 @@ function shrink(file) {
 window.addEventListener('beforeunload', e => { if (SAVE.state === 'saving' || SAVE.busy) { saveNow(); e.preventDefault(); e.returnValue = ''; } });
 let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (UI.view === 'dash' && ME) drawCash(); }, 150); });
 
-load().then(() => { if (ME) UI.view = ME.role === 'staff' ? 'night' : 'dash'; render(); }).catch(e => { document.getElementById('app').innerHTML = `<div class="login"><div class="banner b-crit">${esc(e.message)}</div></div>`; });
+load().then(() => { if (ME) UI.view = homeView(); render(); }).catch(e => { document.getElementById('app').innerHTML = `<div class="login"><div class="banner b-crit">${esc(e.message)}</div></div>`; });
 })();
