@@ -438,9 +438,9 @@ function slipLines(r) {
 }
 function slip(id) {
   const P = PV(), r = P.rows.find(x => String(x.id) === String(id)), { p, lines } = slipLines(r);
-  const L = ([en, th, v, c]) => `<div class="r ${c === 'net' ? 't' : c}"><span>${en} · ${th}</span><span>${c === 'net' ? fmt(v) : (v < 0 ? '−' : '') + fmtN(Math.abs(v))}</span></div>`;
-  modal(`<div class="row between"><div><span class="xs muted" style="font-weight:700;letter-spacing:.06em">PAYSLIP · สลิปเงินเดือน</span><h3>${esc(r.n)}${r.p ? ' · ' + esc(r.p) : ''}</h3><span class="small muted">${esc(CFG.business)} · ${P.period}</span></div><button class="x" data-act="mclose">✕</button></div>
-  <div class="slip">${lines.map(L).join('')}${p.carry ? `<div class="r"><span>Carried to next pay · ยกไปงวดหน้า</span><span>${fmt(p.carry)}</span></div>` : ''}</div>
+  const L = ([en, th, v, c]) => `<div class="r ${c === 'net' ? 't' : c}"><span>${en}</span><span>${c === 'net' ? fmt(v) : (v < 0 ? '−' : '') + fmtN(Math.abs(v))}</span></div>`;
+  modal(`<div class="row between"><div><span class="xs muted" style="font-weight:700;letter-spacing:.06em">PAYSLIP</span><h3>${esc(r.n)}${r.p ? ' · ' + esc(r.p) : ''}</h3><span class="small muted">${esc(CFG.business)} · ${P.period}</span></div><button class="x" data-act="mclose">✕</button></div>
+  <div class="slip">${lines.map(L).join('')}${p.carry ? `<div class="r"><span>Carried to next pay</span><span>${fmt(p.carry)}</span></div>` : ''}</div>
   <div class="row" style="justify-content:flex-end;flex-wrap:wrap;gap:8px">
     <button class="btn" data-act="slipshare" data-id="${r.id}">${ic('share', 17)} Share</button>
     <button class="btn" data-act="slipimg" data-id="${r.id}">${ic('dl', 17)} Download</button>
@@ -461,27 +461,27 @@ function slipImage(r, P) {
   g.fillStyle = '#1e4d38'; g.fillRect(0, 0, W, 8);
   let y = 56;
   g.fillStyle = '#17201a'; g.font = F(800, 24); g.fillText(CFG.business || '', pad, y);
-  g.textAlign = 'right'; g.fillStyle = '#1e4d38'; g.font = F(800, 18); g.fillText('PAYSLIP', W - pad, y - 6); g.font = F(600, 14); g.fillText('สลิปเงินเดือน', W - pad, y + 14);
+  g.textAlign = 'right'; g.fillStyle = '#1e4d38'; g.font = F(800, 20); g.fillText('PAYSLIP', W - pad, y);
   g.textAlign = 'left'; g.fillStyle = '#5b675f'; g.font = F(400, 14); g.fillText(CFG.app || '', pad, y + 22);
   y += 44; g.fillStyle = '#1e4d38'; g.fillRect(pad, y, W - pad * 2, 2);
   y += 34;
-  const info = [['Employee · ชื่อ', r.n], ['Position · ตำแหน่ง', r.p || '—'], ['Pay period · งวด', `${d(P.start)} – ${d(P.end)}`], ['Monthly salary · เงินเดือน', fmt(n0(r.m))]];
+  const info = [['Employee', r.n], ['Position', r.p || '—'], ['Pay period', `${d(P.start)} – ${d(P.end)}`], ['Monthly salary', fmt(n0(r.m))]];
   info.forEach(([k, v], i) => { const x = i % 2 ? W / 2 + 10 : pad, yy = y + Math.floor(i / 2) * 44;
     g.fillStyle = '#5b675f'; g.font = F(600, 12); g.fillText(k, x, yy); g.fillStyle = '#17201a'; g.font = F(700, 17); g.fillText(v, x, yy + 22); });
   y += 118;
-  if (!approved) { g.fillStyle = '#fff4d6'; g.fillRect(pad, y - 24, W - pad * 2, 32); g.fillStyle = '#7a5600'; g.font = F(700, 13); g.textAlign = 'center'; g.fillText('DRAFT · NOT YET APPROVED · ยังไม่อนุมัติ', W / 2, y - 3); g.textAlign = 'left'; y += rowH; }
-  g.fillStyle = '#5b675f'; g.font = F(600, 12); g.fillText('Description · รายการ', pad, y); g.textAlign = 'right'; g.fillText('Amount (THB) · จำนวนเงิน', W - pad, y); g.textAlign = 'left';
+  if (!approved) { g.fillStyle = '#fff4d6'; g.fillRect(pad, y - 24, W - pad * 2, 32); g.fillStyle = '#7a5600'; g.font = F(700, 13); g.textAlign = 'center'; g.fillText('DRAFT · NOT YET APPROVED', W / 2, y - 3); g.textAlign = 'left'; y += rowH; }
+  g.fillStyle = '#5b675f'; g.font = F(600, 12); g.fillText('Description', pad, y); g.textAlign = 'right'; g.fillText('Amount (THB)', W - pad, y); g.textAlign = 'left';
   y += 10; g.fillStyle = '#cfd6cf'; g.fillRect(pad, y, W - pad * 2, 1);
   lines.forEach(([en, th, v, cl]) => {
     const strong = cl === 't' || cl === 'net';
     if (strong) { g.fillStyle = '#17201a'; g.fillRect(pad, y, W - pad * 2, cl === 'net' ? 2 : 1); }
     y += rowH - (cl === 'net' ? 4 : 10);
     g.fillStyle = '#17201a'; g.font = F(cl === 'net' ? 800 : strong ? 700 : 500, cl === 'net' ? 19 : 16); g.fillText(en, pad, y);
-    const wEn = g.measureText(en).width; g.fillStyle = '#5b675f'; g.font = F(400, 13); g.fillText(th, pad + wEn + 10, y);
+    
     g.textAlign = 'right'; g.fillStyle = '#17201a'; g.font = F(cl === 'net' ? 800 : strong ? 700 : 500, cl === 'net' ? 19 : 16); g.fillText(fmt(v), W - pad, y); g.textAlign = 'left';
     y += 10;
   });
-  if (p.carry) { y += rowH - 10; g.fillStyle = '#9a3b1e'; g.font = F(600, 14); g.fillText('Still owed, carried to next pay · ยกไปหักงวดหน้า', pad, y); g.textAlign = 'right'; g.fillText(fmt(p.carry), W - pad, y); g.textAlign = 'left'; y += 10; }
+  if (p.carry) { y += rowH - 10; g.fillStyle = '#9a3b1e'; g.font = F(600, 14); g.fillText('Still owed, carried to next pay', pad, y); g.textAlign = 'right'; g.fillText(fmt(p.carry), W - pad, y); g.textAlign = 'left'; y += 10; }
   y += 40; g.fillStyle = '#5b675f'; g.font = F(400, 13);
   g.fillText(approved ? `Approved by ${P.approvedBy || OWN()}${P.approvedAt ? ' on ' + d(P.approvedAt.slice(0, 10)) : ''}` : 'Not yet approved', pad, y);
   return new Promise(res => c.toBlob(res, 'image/png'));
@@ -511,16 +511,16 @@ function printSlips(rows, P) {
   const money = v => fmt(v);  // whole baht, the same figures as the payroll screen
   const approved = P.status !== 'draft';
   const one = r => { const { p, lines } = slipLines(r); return `<article class="ps">
-    <header><div><div class="biz">${esc(CFG.business)}</div><div class="sub">${esc(CFG.app || '')}</div></div><div class="ttl">PAYSLIP<br><span>สลิปเงินเดือน</span></div></header>
-    ${approved ? '' : '<div class="draft">DRAFT · NOT YET APPROVED · ยังไม่อนุมัติ</div>'}
-    <table class="who"><tr><th>Employee · ชื่อ</th><td>${esc(r.n)}</td><th>Pay period · งวด</th><td>${d(P.start)} – ${d(P.end)}</td></tr>
-    <tr><th>Position · ตำแหน่ง</th><td>${esc(r.p || '—')}</td><th>Monthly salary · เงินเดือน</th><td>${money(n0(r.m))}</td></tr></table>
-    <table class="amt"><thead><tr><th>Description · รายการ</th><th class="n">Amount (THB) · จำนวนเงิน</th></tr></thead><tbody>
-    ${lines.map(([en, th, v, c]) => `<tr class="${c}"><td>${en} <span class="th">${th}</span></td><td class="n">${money(v)}</td></tr>`).join('')}
-    ${p.carry ? `<tr class="note"><td>Still owed, carried to next pay <span class="th">ยกไปหักงวดหน้า</span></td><td class="n">${money(p.carry)}</td></tr>` : ''}
+    <header><div><div class="biz">${esc(CFG.business)}</div><div class="sub">${esc(CFG.app || '')}</div></div><div class="ttl">PAYSLIP</div></header>
+    ${approved ? '' : '<div class="draft">DRAFT · NOT YET APPROVED</div>'}
+    <table class="who"><tr><th>Employee</th><td>${esc(r.n)}</td><th>Pay period</th><td>${d(P.start)} – ${d(P.end)}</td></tr>
+    <tr><th>Position</th><td>${esc(r.p || '—')}</td><th>Monthly salary</th><td>${money(n0(r.m))}</td></tr></table>
+    <table class="amt"><thead><tr><th>Description</th><th class="n">Amount (THB)</th></tr></thead><tbody>
+    ${lines.map(([en, th, v, c]) => `<tr class="${c}"><td>${en}</td><td class="n">${money(v)}</td></tr>`).join('')}
+    ${p.carry ? `<tr class="note"><td>Still owed, carried to next pay</td><td class="n">${money(p.carry)}</td></tr>` : ''}
     </tbody></table>
     <footer><div>${approved ? `Approved by ${esc(P.approvedBy || OWN())}${P.approvedAt ? ' on ' + d(P.approvedAt.slice(0, 10)) : ''}` : 'Not yet approved'}</div>
-    <div class="sign"><span>Received by · ผู้รับเงิน</span><span>Date · วันที่</span></div></footer></article>`; };
+    <div class="sign"><span>Received by</span><span>Date</span></div></footer></article>`; };
   const title = `Payslips ${P.period}`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>
   *{box-sizing:border-box}body{margin:0;background:#eef0ec;color:#17201a;font:14px/1.45 "Segoe UI",Tahoma,"Noto Sans Thai","Sarabun",system-ui,sans-serif}
