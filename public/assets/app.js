@@ -226,7 +226,7 @@ function vDash() {
   const recent = Object.keys(NIGHTS).filter(k => k.startsWith(ym)).sort().reverse().slice(0, 6);
   const quick = [['entries', 'Review', 'check'], ['reports', 'Reports', 'dl'], ['adduser', 'Add user', 'plus'], ['payroll', 'Payroll', 'team']].filter(q => ME.role === 'owner' || !['reports', 'adduser'].includes(q[0]));
   const body = `
-  <div class="chips" role="group" aria-label="Month">${MONTHS.map(m => `<button data-act="month" data-v="${m}" aria-pressed="${m === ym}">${monL(m)}</button>`).join('')}</div>
+  ${monthPick(ym)}
   <div class="dash">
     <div class="col">
       <div class="hero"><div class="logo"><span class="m"><i></i><i></i><i></i><i></i></span>${esc(CFG.business)}</div>
@@ -295,7 +295,7 @@ function vEntries() {
     const c = dayCalc(d);
     rows.push(`<tr class="click" data-act="open" data-v="${ds}"><td><b>${shortD(ds)}</b><span class="s2">${DOW[dO(ds).getUTCDay()]}</span></td><td>${esc(d.by || '')}</td><td class="n">${d.status === 'closed' ? '—' : fmtN(c.sales)}</td><td class="n">${d.status === 'closed' ? '—' : fmtN(c.pl)}</td><td class="n">${c.variance == null ? '<span class="muted">—</span>' : Math.abs(c.variance) <= 20 ? '<span style="color:var(--good)">OK</span>' : `<span class="neg">${fmt(c.variance)}</span>`}</td><td>${pill(d.status)}</td><td class="n"><button class="btn sm ${d.status === 'submitted' ? 'pri' : ''}">${d.status === 'submitted' ? 'Review' : 'Open'}</button></td></tr>`);
   }
-  const body = `<div class="chips" role="group" aria-label="Month">${MONTHS.map(x => `<button data-act="month" data-v="${x}" aria-pressed="${x === ym}">${monL(x)}</button>`).join('')}</div>
+  const body = `${monthPick(ym)}
     <div class="row"><span class="pill p-approved">${cA} approved</span><span class="pill p-submitted">${cW} waiting</span><span class="pill p-missing">${cM} nothing entered</span></div>
     <section class="card">${rows.length ? `<div class="tbl"><table><thead><tr><th>Night</th><th>Entered by</th><th class="n">Sales</th><th class="n">Costs</th><th class="n">Till</th><th>Status</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '<p class="muted">No nights in this month yet.</p>'}</section>`;
   return ['Daily entries', 'Every night of the month. Open one to check and approve it.', body];
@@ -674,6 +674,44 @@ document.addEventListener('submit', e => {
     PAY = r.payroll; render(); toast('Added to payroll');
   });
 });
+/* ---------- month picker: ‹ [Month ▾] › with a searchable list ---------- */
+const MONFULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function monthPick(ym) {
+  const i = MONTHS.indexOf(ym), prev = MONTHS[i - 1], next = MONTHS[i + 1], cur = TODAY.slice(0, 7);
+  const nav = (m, lab, ch) => `<button class="iconbtn mp-nav" data-act="month" data-v="${m || ''}" aria-label="${lab}"${m ? '' : ' disabled'}>${ch}</button>`;
+  return `<div class="mpick">${nav(prev, 'Previous month', '‹')}<button class="mp-btn" data-act="mpopen" aria-haspopup="listbox" aria-expanded="false"><span>${MONFULL[+ym.slice(5) - 1]} ${ym.slice(0, 4)}</span><span class="car" aria-hidden="true">▾</span></button>${nav(next, 'Next month', '›')}${ym !== cur && MONTHS.includes(cur) ? `<button class="btn sm ghost" data-act="month" data-v="${cur}">This month</button>` : ''}</div>`;
+}
+function monthState(m) {
+  if (!Object.keys(NIGHTS).some(k => k.startsWith(m))) return ['none', 'No entries'];
+  const a = monthAgg(m, m === TODAY.slice(0, 7) ? +TODAY.slice(8) : undefined);
+  if (a.pending.length) return ['warn', `${a.pending.length} waiting`];
+  if (a.missing.length) return ['crit', `${a.missing.length} missing`];
+  return ['good', 'Complete'];
+}
+function closeMonthPop() { document.querySelector('.mpop')?.remove(); document.querySelector('.mp-btn')?.setAttribute('aria-expanded', 'false'); }
+function openMonthPop(btn) {
+  if (document.querySelector('.mpop')) return closeMonthPop();
+  const years = {}; for (const m of [...MONTHS].reverse()) (years[m.slice(0, 4)] ||= []).push(m);
+  const rows = Object.entries(years).sort((a, b) => b[0] - a[0]).map(([y, ms]) => `<div class="mp-y" data-y="${y}">${y}</div>` + ms.map(m => {
+    const [st, t] = monthState(m), a = st === 'none' ? null : monthAgg(m), mo = +m.slice(5) - 1;
+    return `<button class="mp-row${m === UI.month ? ' on' : ''}${st === 'none' ? ' mp-nil' : ''}" role="option" aria-selected="${m === UI.month}" data-act="month" data-v="${m}" data-y="${y}" data-k="${MONFULL[mo].toLowerCase()} ${y} ${y.slice(2)} ${String(mo + 1).padStart(2, '0')} ${mo + 1}" title="${t}"><i class="mp-dot d-${st}"></i><span class="mp-m">${MONFULL[mo]}</span><span class="mp-s tn">${a ? fmt(a.sales) : '—'}</span></button>`;
+  }).join('')).join('');
+  const pop = document.createElement('div'); pop.className = 'mpop';
+  pop.innerHTML = `<div class="mp-q"><input type="search" placeholder="Search month… e.g. feb 23" aria-label="Search month" autocomplete="off"></div><div class="mp-list" role="listbox">${rows}<p class="mp-none muted small" hidden>No month matches.</p></div><div class="mp-key"><span><i class="mp-dot d-good"></i>Complete</span><span><i class="mp-dot d-warn"></i>Waiting</span><span><i class="mp-dot d-crit"></i>Missing nights</span></div>`;
+  btn.parentElement.appendChild(pop); btn.setAttribute('aria-expanded', 'true');
+  const q = pop.querySelector('input'), list = pop.querySelector('.mp-list');
+  q.addEventListener('input', () => {
+    const ts = q.value.toLowerCase().replace(/[\/,.-]/g, ' ').split(/\s+/).filter(Boolean); let any = false;
+    pop.querySelectorAll('.mp-row').forEach(r => { const ks = r.dataset.k.split(' '); const ok = ts.every(t => ks.some(k => k.startsWith(t))); r.hidden = !ok; any ||= ok; });
+    pop.querySelectorAll('.mp-y').forEach(h => { h.hidden = !pop.querySelector(`.mp-row[data-y="${h.dataset.y}"]:not([hidden])`); });
+    pop.querySelector('.mp-none').hidden = any; list.scrollTop = 0;
+  });
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pop.querySelector('.mp-row:not([hidden])')?.click(); } });
+  const on = pop.querySelector('.mp-row.on'); if (on) list.scrollTop = Math.max(0, on.offsetTop - list.offsetTop - list.clientHeight / 2 + on.offsetHeight / 2);
+  if (matchMedia('(hover:hover) and (pointer:fine)').matches) q.focus({ preventScroll: true });
+}
+document.addEventListener('click', e => { if (!e.target.closest('.mpop, .mp-btn')) closeMonthPop(); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.mpop')) { closeMonthPop(); document.querySelector('.mp-btn')?.focus(); } });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act, v = b.dataset.v, d = NIGHTS[UI.date];
   if (a === 'mclose') { if (e.target === b || b.tagName === 'BUTTON') closeModal(); return; }
@@ -684,7 +722,8 @@ document.addEventListener('click', e => {
     case 'sysupdate': return act(async () => { b.disabled = true; b.textContent = 'Applying…'; await api('POST', '/api/system/update'); await reload(); toast('Update applied'); });
     case 'lang': UI.lang = v; try { localStorage.setItem('mfd-lang', v); } catch (x) {} break;
     case 'go': UI.view = v; if (v === 'night') UI.date = TODAY; window.scrollTo(0, 0); break;
-    case 'month': UI.month = v; break;
+    case 'mpopen': return openMonthPop(b);
+    case 'month': if (!v) return; closeMonthPop(); UI.month = v; break;
     case 'open': if (SAVE.dirty) { saveNow(); } UI.date = v; UI.view = (ME.role === 'staff' && v === TODAY && NIGHTS[v]?.status === 'draft') ? 'night' : 'entry'; window.scrollTo(0, 0); break;
     case 'startday': NIGHTS[v] = newDay(v); UI.date = v; UI.view = 'entry'; break;
     case 'closeday': return act(async () => { const r = await api('POST', `/api/nights/${v}/close`); NIGHTS[v] = r.night; toast('Marked as closed'); await reload(); });
