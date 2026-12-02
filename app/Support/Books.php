@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Night;
+use App\Models\PayrollPeriod;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -65,9 +66,29 @@ class Books
             foreach ($n->sales as $s) $a['inc'][$s->category] = ($a['inc'][$s->category] ?? 0) + (float) $s->amount;
             foreach ($n->expenses as $e) if (! static::expenseGroup($e->category)) $a['exp'][$e->category] = ($a['exp'][$e->category] ?? 0) + (float) $e->amount;
         }
+        // Approved payroll counts as salaries in the month the pay period ends.
+        foreach (static::payrollCosts() as $p) if (str_starts_with($p['end'], $ym)) {
+            $a['pl'] += $p['cost']; $a['exp']['salaries'] = ($a['exp']['salaries'] ?? 0) + $p['cost'];
+        }
         $a['net'] = $a['sales'] - $a['pl'];
         $a['margin'] = $a['sales'] ? $a['net'] / $a['sales'] : null;
         return $a;
+    }
+
+    private static ?array $payCosts = null;
+
+    /** Gross pay of each approved pay period: the salary cost, dated by the period's last day. */
+    public static function payrollCosts(): array
+    {
+        return static::$payCosts ??= PayrollPeriod::with('lines')->where('status', 'approved')->orderBy('end_date')->get()
+            ->map(fn (PayrollPeriod $p) => ['end' => $p->end_date->format('Y-m-d'), 'cost' => round($p->lines->sum(fn ($l) => static::pay([
+                'm' => (float) $l->monthly, 'abs' => (float) $l->absent_days, 'fine' => (float) $l->late_fine, 'rent' => 0.0, 'elec' => 0.0, 'adv' => 0.0,
+            ])['gross']), 2)])->values()->all();
+    }
+
+    public static function forgetPayrollCosts(): void
+    {
+        static::$payCosts = null;
     }
 
     /** Half-month pay. Rent and electricity come off first, then advances; anything left over carries. */

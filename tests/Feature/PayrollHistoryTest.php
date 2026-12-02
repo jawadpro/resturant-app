@@ -50,4 +50,21 @@ class PayrollHistoryTest extends TestCase
         $this->actingAs($staff)->getJson('/api/payroll/periods')->assertForbidden();
         $this->actingAs($staff)->getJson("/api/payroll/periods/{$old->id}")->assertForbidden();
     }
+
+    public function test_approved_payroll_counts_as_salaries_in_income_and_expenditure(): void
+    {
+        $this->periods();
+        $ron = $this->user('owner', 'ron');
+        // Gross for 1–15 Nov: half of 12,000 less one day (12,000 × 12 / 365). The draft period is not counted yet.
+        $gross = round(6000 - 12000 * 12 / 365, 2);
+        $this->actingAs($ron)->getJson('/api/bootstrap')->assertOk()
+            ->assertJsonCount(1, 'payCosts')->assertJsonPath('payCosts.0.end', '2026-11-15')->assertJsonPath('payCosts.0.cost', $gross);
+        $csv = $this->actingAs($ron)->get('/reports/pl.csv?from=2026-01-01&to=2026-11-30')->assertOk()->streamedContent();
+        $this->assertStringContainsString('"Salaries (incl. approved payroll)"', $csv);
+        $this->assertStringContainsString(number_format($gross, 2, '.', ''), $csv);
+        $this->assertStringContainsString('Running profit', $csv);
+        $this->assertStringContainsString('Total', $csv);
+        $this->actingAs($this->user('manager', 'q'))->getJson('/api/bootstrap')->assertOk()->assertJsonCount(1, 'payCosts');
+        $this->actingAs($this->user('staff', 'donut'))->getJson('/api/bootstrap')->assertOk()->assertJsonMissingPath('payCosts');
+    }
 }

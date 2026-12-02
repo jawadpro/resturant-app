@@ -44,6 +44,7 @@ class AppController extends Controller
         ];
         if ($user->canManage()) {
             $out['payroll'] = PayrollPeriod::with('lines')->latest('start_date')->first()?->toApp();
+            Books::forgetPayrollCosts(); $out['payCosts'] = Books::payrollCosts();
             $out['activity'] = Activity::latest('id')->limit(30)->get()->map->toApp()->values();
         }
         if ($user->isOwner()) {

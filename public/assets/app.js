@@ -3,7 +3,7 @@
 'use strict';
 
 /* ---------- state ---------- */
-let TODAY = '', FIRST = '', CFG = null, ME = null, NIGHTS = {}, PAY = null, ACT = [], USERS = [], LASTCOUNT = null, PENDING = 0;
+let TODAY = '', FIRST = '', CFG = null, ME = null, NIGHTS = {}, PAY = null, PAYC = [], ACT = [], USERS = [], LASTCOUNT = null, PENDING = 0;
 let INC = [], EXP = [], EXPK = {}, INCK = {}, MONTHS = [];
 const UI = { lang: 'en', view: 'dash', month: '', date: '', rep: { type: 'daily', from: '', to: '' }, preview: null, imp: null, loginMsg: '' };
 try { UI.entView = localStorage.getItem('books-entview') || 'list'; } catch (x) { UI.entView = 'list'; }
@@ -51,7 +51,7 @@ async function api(method, url, body, form) {
 }
 async function load() {
   const b = await api('GET', '/api/bootstrap');
-  TODAY = b.today; CFG = b.config; ME = b.me; NIGHTS = b.nights || {}; PAY = b.payroll || null; ACT = b.activity || []; USERS = b.users || []; LASTCOUNT = b.lastCount ?? null; PENDING = b.pendingUpdates || 0;
+  TODAY = b.today; CFG = b.config; ME = b.me; NIGHTS = b.nights || {}; PAY = b.payroll || null; PAYC = b.payCosts || []; ACT = b.activity || []; USERS = b.users || []; LASTCOUNT = b.lastCount ?? null; PENDING = b.pendingUpdates || 0;
   FIRST = b.firstDate || TODAY;
   INC = CFG.income; EXP = CFG.expenses.map(c => ({ ...c, g: c.group })); EXPK = Object.fromEntries(EXP.map(c => [c.k, c])); INCK = Object.fromEntries(INC.map(c => [c.k, c]));
   MONTHS = []; { let [y, m] = FIRST.slice(0, 7).split('-').map(Number); const [ty, tm] = TODAY.slice(0, 7).split('-').map(Number); while (y < ty || (y === ty && m <= tm)) { MONTHS.push(`${y}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; y++; } } }
@@ -84,6 +84,9 @@ function monthAgg(ym, upto) {
     for (const l of d.exp) if (!(EXPK[l.cat] || {}).g) a.exp[l.cat] = (a.exp[l.cat] || 0) + n0(l.amt);
     a.daily.push({ d: i, sales: c.sales, exp: c.pl });
   }
+  // Approved payroll counts as salaries in the month the pay period ends.
+  a.payroll = 0; for (const p of PAYC) if (p.end.startsWith(ym) && (!upto || +p.end.slice(8) <= upto)) a.payroll += p.cost;
+  if (a.payroll) { a.pl += a.payroll; a.exp.salaries = (a.exp.salaries || 0) + a.payroll; }
   a.net = a.sales - a.pl; a.margin = a.sales ? a.net / a.sales : NaN; a.avg = a.nights ? a.sales / a.nights : 0; return a;
 }
 function payCalc(r) {
@@ -138,7 +141,7 @@ const REPORTS = {
   daily: ['Daily summary', 'One row per night: sales, payments, costs, profit and cash count.', 'cal'],
   sales: ['Sales by category', 'Sales split by food, bar, staff drinks and other income.', 'up'],
   expenses: ['Expenses list', 'Every payment: category, amount, how it was paid, note and receipt.', 'rcpt'],
-  pl: ['Monthly profit & loss', 'Each month’s income and costs by category, with profit and margin.', 'chart'],
+  pl: ['Income & expenditure', 'Every income and cost line by month, with totals, profit and running profit.', 'chart'],
   cash: ['Cash counts', 'Opening float, expected cash, counted cash and any shortfall.', 'cash'],
   payroll: ['Payroll', 'The current pay period: gross, deductions and net pay per person.', 'team'],
   all: ['Everything', 'A full export of every night and every line, for a backup or the accountant.', 'box']
@@ -150,14 +153,14 @@ function navItems() {
   if (ME.role === 'staff') return [['night', th() ? 'คืนนี้' : 'Tonight', 'night'], ['mine', th() ? 'รายการของฉัน' : 'My entries', 'list']];
   const pend = Object.values(NIGHTS).filter(d => d.status === 'submitted').length;
   const items = [['dash', 'Dashboard', 'dash'], ['entries', 'Daily entries', 'cal', pend], ['payroll', 'Payroll', 'team']];
-  if (ME.role === 'owner') items.push(['reports', 'Reports', 'rep'], ['import', 'Import', 'upl'], ['users', 'Users', 'users']);
+  if (ME.role === 'owner') items.push(['ie', 'Income & expenditure', 'chart', 0, 'I&E'], ['reports', 'Reports', 'rep'], ['import', 'Import', 'upl'], ['users', 'Users', 'users']);
   return items;
 }
 function render() {
   const root = document.getElementById('app'); document.documentElement.lang = UI.lang;
   if (!ME) { root.innerHTML = vLogin(); setTimeout(() => document.getElementById('lu')?.focus(), 0); return; }
   const items = navItems(); if (!items.some(i => i[0] === UI.view) && UI.view !== 'entry') UI.view = items[0][0];
-  const V = { dash: vDash, entries: vEntries, entry: vEntry, payroll: vPayroll, reports: vReports, import: vImport, users: vUsers, night: vNight, mine: vMine }[UI.view];
+  const V = { ie: vIE, dash: vDash, entries: vEntries, entry: vEntry, payroll: vPayroll, reports: vReports, import: vImport, users: vUsers, night: vNight, mine: vMine }[UI.view];
   const [title, sub, body] = V();
   const cur = v => UI.view === v || (UI.view === 'entry' && v === (ME.role === 'staff' ? 'mine' : 'entries'));
   const menu = items.map(([v, l, i, b]) => `<button data-act="go" data-v="${v}" ${cur(v) ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span>${b ? `<span class="badge">${b}</span>` : ''}</button>`).join('');
@@ -171,8 +174,9 @@ function render() {
       <div class="mtop"><div class="logo"><span class="m"><i></i><i></i><i></i><i></i></span>${APPN()}</div><button class="btn sm ghost" data-act="mypw" aria-label="Change password">${ic('key', 16)}</button><button class="btn sm" data-act="logout">${th() ? 'ออก' : 'Sign out'}</button></div>
       <header class="top"><h1>${title}${sub ? `<span class="sub">${sub}</span>` : ''}</h1>${langSeg}<div class="me"><span class="av">${initials(ME.name)}</span><span class="nm">${esc(ME.name)}</span></div></header>
       <main class="content">${PENDING && ME.role === 'owner' ? `<div class="banner b-warn row between"><span><b>A database update is ready.</b> A new version of the app was uploaded. Apply it so everything works.</span><button class="btn sm pri" data-act="sysupdate">Apply update</button></div>` : ''}${body}</main></div></div></div>
-    <nav class="bnav" aria-label="Sections">${items.map(([v, l, i]) => `<button data-act="go" data-v="${v}" ${cur(v) ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></button>`).join('')}</nav>`;
+    <nav class="bnav" aria-label="Sections">${items.filter(x => x[0] !== 'import').map(([v, l, i, , sl]) => `<button data-act="go" data-v="${v}" ${cur(v) ? 'aria-current="page"' : ''}>${ic(i)}<span>${sl || l}</span></button>`).join('')}</nav>`;
   if (UI.view === 'dash') drawCash();
+  if (UI.view === 'ie') drawRun();
   if (UI.view === 'reports') loadPreview();
 }
 function toast(m) { const e = document.getElementById('toast'); e.textContent = m; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 3200); }
@@ -232,7 +236,8 @@ function vDash() {
     <div class="col">
       <div class="hero"><div class="logo"><span class="m"><i></i><i></i><i></i><i></i></span>${esc(CFG.business)}</div>
         <div><small>Profit · ${monL(ym)}${part ? ' so far' : ''}</small><div class="big tn">${fmt(a.net)}</div></div>
-        <div class="foot"><span>${a.nights} nights open</span><span>${fmt(Math.round(margin * 100))} kept per ฿100 sold</span></div></div>
+        <div class="foot"><span>${a.nights} nights open</span><span>${fmt(Math.round(margin * 100))} kept per ฿100 sold</span></div>
+        ${ME.role === 'owner' ? (() => { const Y = ytd(ym.slice(0, 4), ym); return `<button class="ytd" data-act="ieyear" data-v="${ym.slice(0, 4)}"><span>Year to date · ${ym.slice(0, 4)}</span><b class="tn">${fmt(Y.net)} profit</b><span class="ytd-s">${fmt(Y.sales)} income · ${fmt(Y.pl)} spent ›</span></button>`; })() : ''}</div>
       <div class="quick" style="grid-template-columns:repeat(${quick.length},1fr)">${quick.map(([v, l, i]) => `<button data-act="${v === 'adduser' ? 'adduser' : 'go'}" data-v="${v}"><span class="ic">${ic(i, 18)}</span>${l}</button>`).join('')}</div>
       <section class="card"><div class="card-h"><h2>Needs attention</h2></div><div class="attn">${attn.join('')}</div></section>
       <section class="card"><div class="card-h"><h2>Owed to ${esc(OWN())}</h2><span class="pill p-info">Bills ${esc(OWN())} paid</span></div><div style="font-size:24px;font-weight:700" class="tn">${fmt(owed)}</div><p class="muted small" style="margin:4px 0 0">Expenses marked as “Paid by ${esc(OWN())}”.</p></section>
@@ -283,6 +288,70 @@ function drawCash() {
     const s = el.clientWidth / W, px = (P.l + bw * i + bw / 2) * s, tw = tip.offsetWidth || 160; tip.style.left = Math.min(Math.max(0, px - tw / 2), el.clientWidth - tw) + 'px'; tip.style.top = '-8px'; tip.style.transform = 'translateY(-100%)'; });
   svg.addEventListener('pointerleave', () => { tip.hidden = true; hl.innerHTML = ''; });
   svg.addEventListener('click', e => { const t = e.target.closest('rect[data-i]'); if (t) { UI.month = data[+t.dataset.i].m; render(); } });
+}
+
+/* ---------- income & expenditure (year to date) ---------- */
+function ytdMonths(Y, upto) { const out = []; for (let i = 1; i <= 12; i++) { const m = `${Y}-${String(i).padStart(2, '0')}`; if (m > upto) break; out.push(m); } return out; }
+function ytd(Y, uptoM, uptoDay) {
+  const t = { sales: 0, pl: 0, net: 0 };
+  for (const m of ytdMonths(Y, uptoM)) { const a = monthAgg(m, m === uptoM ? uptoDay : undefined); t.sales += a.sales; t.pl += a.pl; }
+  t.net = t.sales - t.pl; return t;
+}
+function vIE() {
+  const cy = TODAY.slice(0, 4), fy = FIRST.slice(0, 4), Y = String(Math.min(Math.max(+(UI.ieYear || cy), +fy), +cy)), cur = Y === cy;
+  const fm = FIRST.slice(0, 7), months = ytdMonths(Y, cur ? TODAY.slice(0, 7) : `${Y}-12`).filter((m, i, l) => m >= fm || i === l.length - 1), A = months.map(m => monthAgg(m));
+  const has = (a) => a.sales || a.pl;
+  const sum = f => A.reduce((s, a) => s + f(a), 0), T = { sales: sum(a => a.sales), pl: sum(a => a.pl) }; T.net = T.sales - T.pl;
+  // Same point last year, for comparison.
+  const ly = String(+Y - 1), lyT = +ly >= +fy ? ytd(ly, `${ly}-${months[months.length - 1].slice(5)}`, cur ? +TODAY.slice(8) : undefined) : null;
+  const dl = (c, p, good = true) => { if (!lyT || !p) return ''; const d = (c / p - 1) * 100, up = d >= 0; return `<span class="delta ${(up === good) ? 'd-up' : 'd-down'}">${up ? '↗' : '↘'} ${Math.abs(d).toFixed(0)}% vs ${ly}</span>`; };
+  const cell = v => `<td class="n">${v ? fmtN(v) : '<span class="muted">—</span>'}</td>`;
+  const line = (label, f, cls = '') => { const v = A.map(f), tot = v.reduce((s, x) => s + x, 0); return `<tr class="${cls}"><th scope="row">${label}</th>${v.map((x, i) => has(A[i]) || x ? cell(x) : cell(0)).join('')}<td class="n tot">${fmtN(tot)}</td></tr>`; };
+  const incK = INC.filter(c => A.some(a => a.inc[c.k])), expK = EXP.filter(c => !c.g && A.some(a => a.exp[c.k]));
+  let run = 0; const runV = A.map(a => (run += a.net));
+  const rows = [
+    `<tr class="sec"><th colspan="${months.length + 2}">Income</th></tr>`,
+    ...incK.map(c => line(esc(c.en), a => a.inc[c.k] || 0)),
+    line('Total income', a => a.sales, 'sum'),
+    `<tr class="sec"><th colspan="${months.length + 2}">Expenditure</th></tr>`,
+    ...expK.map(c => line(c.k === 'salaries' ? 'Salaries <span class="muted xs">incl. payroll</span>' : esc(c.en), a => a.exp[c.k] || 0)),
+    line('Total expenditure', a => a.pl, 'sum'),
+    line('Profit', a => a.net, 'sum prof'),
+    `<tr class="run"><th scope="row">Running profit</th>${runV.map((v, i) => has(A[i]) ? `<td class="n ${v < 0 ? 'neg' : ''}">${fmtN(v)}</td>` : cell(0)).join('')}<td class="n tot ${run < 0 ? 'neg' : ''}">${fmtN(run)}</td></tr>`,
+    `<tr class="mg"><th scope="row">Margin</th>${A.map(a => `<td class="n">${a.sales ? (a.net / a.sales * 100).toFixed(0) + '%' : '—'}</td>`).join('')}<td class="n tot">${T.sales ? (T.net / T.sales * 100).toFixed(0) + '%' : '—'}</td></tr>`];
+  const yb = (y, ch, lab) => `<button class="iconbtn mp-nav" data-act="ieyear" data-v="${y}" aria-label="${lab}"${+y < +fy || +y > +cy ? ' disabled' : ''}>${ch}</button>`;
+  const to = cur ? TODAY : `${Y}-12-31`, range = `${MON[+months[0].slice(5) - 1]}–${MON[+months[months.length - 1].slice(5) - 1]} ${Y}`;
+  const body = `<div class="ent-top"><div class="mpick">${yb(+Y - 1, '‹', 'Previous year')}<span class="mp-btn" style="min-width:0;cursor:default">${Y}</span>${yb(+Y + 1, '›', 'Next year')}${cur ? '' : `<button class="btn sm ghost" data-act="ieyear" data-v="${cy}">This year</button>`}</div>
+      <a class="btn" style="color:var(--ink);text-decoration:none" href="/reports/pl.csv?from=${months[0]}-01&to=${to}" download>${ic('dl', 17)} Download CSV</a></div>
+    <div class="kpis">
+      <div class="card kpi"><div class="head"><span class="ic">${ic('up', 18)}</span>${dl(T.sales, lyT && lyT.sales)}</div><div class="v tn">${fmt(T.sales)}</div><div class="l">Income · ${range}</div></div>
+      <div class="card kpi"><div class="head"><span class="ic">${ic('down', 18)}</span>${dl(T.pl, lyT && lyT.pl, false)}</div><div class="v tn">${fmt(T.pl)}</div><div class="l">Expenditure · ${range}</div></div>
+      <div class="card kpi"><div class="head"><span class="ic">${ic('wallet', 18)}</span>${dl(T.net, lyT && lyT.net > 0 ? lyT.net : 0)}</div><div class="v tn ${T.net < 0 ? 'neg' : ''}">${fmt(T.net)}</div><div class="l">Profit so far · ${T.sales ? Math.round(T.net / T.sales * 100) + '% of income' : range}</div></div>
+    </div>
+    <section class="card"><div class="card-h"><h2>Running profit</h2><span class="muted small"><span class="lg lg-bar"></span>Each month <span class="lg lg-line"></span>Total so far</span></div><div class="chart" id="run"></div></section>
+    <section class="card"><div class="card-h"><h2>Income &amp; expenditure</h2><span class="muted small">${range}</span></div>
+      <div class="tbl ie-t"><table><thead><tr><th>Line</th>${months.map(m => `<th class="n"><button class="lnk" data-act="iemonth" data-v="${m}">${MON[+m.slice(5) - 1]}</button></th>`).join('')}<th class="n tot">Year to date</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
+      <p class="muted small" style="margin:12px 0 0">Approved nights only. Salaries include every approved pay period from Payroll, in the month it ends. Refurbishment and staff advances are not running costs, so they are left out. Tap a month to open it on the Dashboard.</p></section>`;
+  UI._ieRun = { months, A, runV, Y };
+  return ['Income & expenditure', `Year to date, ${range}`, body];
+}
+function drawRun() {
+  const el = document.getElementById('run'), D = UI._ieRun; if (!el || !D) return;
+  const n = 12, W = Math.max(300, el.clientWidth || 600), H = 220, P = { l: 52, r: 8, t: 14, b: 26 }, iw = W - P.l - P.r, ih = H - P.t - P.b;
+  const vals = [...D.A.map(a => a.net), ...D.runV, 0], hi = Math.max(...vals), lo = Math.min(...vals), mx = niceMax(Math.max(hi, -lo, 1));
+  const top = hi > 0 ? mx : 0, bot = lo < 0 ? -niceMax(-lo) : 0, sc = v => P.t + (top - v) / (top - bot || 1) * ih, bw = iw / n;
+  let g = ''; const ticks = [top, (top + bot) / 2, bot]; if (top > 0 && bot < 0) ticks.splice(1, 1, 0);
+  for (const v of ticks) { const y = sc(v); g += `<line x1="${P.l}" x2="${W - P.r}" y1="${y}" y2="${y}" stroke="${v === 0 ? '#C9D2C6' : '#EDF1EA'}"/><text x="${P.l - 8}" y="${y + 3.5}" text-anchor="end">${v === 0 ? '0' : (v < 0 ? '−' : '') + Math.round(Math.abs(v) / 1000) + 'k'}</text>`; }
+  let bars = '', pts = [];
+  const slot = {}, short = W < 520; D.months.forEach((m, k) => { slot[+m.slice(5) - 1] = k; });
+  for (let i = 0; i < n; i++) { const cx = P.l + bw * i + bw / 2, k = slot[i]; g += `<text x="${cx}" y="${H - 6}" text-anchor="middle" style="fill:${k !== undefined ? 'var(--muted)' : 'var(--faint)'}">${short ? MON[i][0] : MON[i]}</text>`;
+    if (k === undefined) continue; const v = D.A[k].net, y0 = sc(0), y1 = sc(v), w = Math.min(26, bw * .5);
+    bars += `<rect x="${cx - w / 2}" y="${Math.min(y0, y1)}" width="${w}" height="${Math.max(1, Math.abs(y1 - y0))}" rx="4" fill="${v < 0 ? 'var(--crit)' : 'var(--s2)'}" opacity=".85"><title>${MON[i]}: ${fmt(v)}</title></rect>`;
+    pts.push([cx, sc(D.runV[k]), D.runV[k]]); }
+  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join(' ');
+  const dots = pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="var(--surface)" stroke="var(--s1)" stroke-width="2.5"><title>${fmt(p[2])} so far</title></circle>`).join('');
+  const last = pts[pts.length - 1], lab = last ? `<text x="${Math.min(last[0] + 8, W - 70)}" y="${last[1] - 10}" style="font-weight:700;fill:var(--ink)">${fmt(last[2])}</text>` : '';
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Profit each month and running profit for the year">${g}${bars}<path d="${path}" fill="none" stroke="var(--s1)" stroke-width="2.5" stroke-linejoin="round"/>${dots}${lab}</svg>`;
 }
 
 /* ---------- daily entries ---------- */
@@ -592,6 +661,7 @@ function vReports() {
       ${R.type === 'payroll' ? '' : `<div class="range" style="margin-bottom:14px"><label class="f" for="rf">From<input type="date" id="rf" value="${R.from}" max="${TODAY}" data-rep="from"></label><label class="f" for="rt">To<input type="date" id="rt" value="${R.to}" max="${TODAY}" data-rep="to"></label>
         <div class="chips">${quick.map(([l, f, t]) => `<button data-act="repq" data-f="${f}" data-t="${t}" aria-pressed="${R.from === f && R.to === t}">${l}</button>`).join('')}</div></div>`}
       ${table}</section>`;
+  body += `<p class="muted small" style="margin:4px 0 0">Got an updated Excel workbook? <button class="lnk" style="color:var(--s1)" data-act="go" data-v="import">Import a spreadsheet</button></p>`;
   return ['Reports', 'Pick a report and dates, then download it as a CSV file for Excel or the accountant.', body];
 }
 let prevKey = '';
@@ -752,6 +822,8 @@ document.addEventListener('click', e => {
     case 'lang': UI.lang = v; try { localStorage.setItem('mfd-lang', v); } catch (x) {} break;
     case 'go': UI.view = v; if (v === 'night') UI.date = TODAY; window.scrollTo(0, 0); break;
     case 'mpopen': return openMonthPop(b);
+    case 'ieyear': if (!v) return; UI.ieYear = v; UI.view = 'ie'; window.scrollTo(0, 0); break;
+    case 'iemonth': UI.month = v; UI.view = 'dash'; window.scrollTo(0, 0); break;
     case 'entview': UI.entView = v; UI.calSel = null; try { localStorage.setItem('books-entview', v); } catch (x) {} break;
     case 'calmode': UI.calMode = v; break;
     case 'calday': { const d0 = NIGHTS[v]; if (d0 && !matchMedia('(max-width:620px)').matches) { if (SAVE.dirty) saveNow(); UI.date = v; UI.view = 'entry'; window.scrollTo(0, 0); break; } UI.calSel = UI.calSel === v ? null : v; break; }

@@ -13,7 +13,7 @@ class ReportController extends Controller
 {
     public const TYPES = [
         'daily' => 'Daily summary', 'sales' => 'Sales by category', 'expenses' => 'Expenses list',
-        'pl' => 'Monthly profit and loss', 'cash' => 'Cash counts', 'payroll' => 'Payroll', 'all' => 'Everything',
+        'pl' => 'Income and expenditure', 'cash' => 'Cash counts', 'payroll' => 'Payroll', 'all' => 'Everything',
     ];
     private const STATUS = ['draft' => 'Being filled in', 'submitted' => 'Waiting for approval', 'approved' => 'Approved', 'closed' => 'Closed'];
 
@@ -83,21 +83,28 @@ class ReportController extends Controller
                 return $rows;
 
             case 'pl':
+                Books::forgetPayrollCosts();
                 $months = [];
                 for ($m = CarbonImmutable::parse($from)->startOfMonth(); $m->format('Y-m') <= substr($to, 0, 7); $m = $m->addMonth()) $months[] = $m->format('Y-m');
                 $A = array_combine($months, array_map([Books::class, 'month'], $months));
-                $rows = [array_merge(['Line'], array_map(fn ($m) => CarbonImmutable::parse($m.'-01')->format('M Y'), $months))];
-                foreach ($inc as $k => $c) $rows[] = array_merge([$c['en']], array_map(fn ($m) => $n2($A[$m]['inc'][$k] ?? 0), $months));
-                $rows[] = array_merge(['Total sales'], array_map(fn ($m) => $n2($A[$m]['sales']), $months));
+                // Each row: the line, one figure per month, then the total for the whole range.
+                $row = function (string $label, callable $f) use ($months, $n2) { $v = array_map($f, $months); return array_merge([$label], array_map($n2, $v), [$n2(array_sum($v))]); };
+                $rows = [array_merge(['Line'], array_map(fn ($m) => CarbonImmutable::parse($m.'-01')->format('M Y'), $months), ['Total'])];
+                $rows[] = array_pad(['INCOME'], count($months) + 2, '');
+                foreach ($inc as $k => $c) $rows[] = $row($c['en'], fn ($m) => $A[$m]['inc'][$k] ?? 0);
+                $rows[] = $row('Total income', fn ($m) => $A[$m]['sales']);
+                $rows[] = array_pad(['EXPENDITURE'], count($months) + 2, '');
                 foreach ($exp as $k => $c) {
                     if (isset($c['group'])) continue;
                     if (! array_filter($months, fn ($m) => ! empty($A[$m]['exp'][$k]))) continue;
-                    $rows[] = array_merge([$c['en']], array_map(fn ($m) => $n2($A[$m]['exp'][$k] ?? 0), $months));
+                    $rows[] = $row($k === 'salaries' ? 'Salaries (incl. approved payroll)' : $c['en'], fn ($m) => $A[$m]['exp'][$k] ?? 0);
                 }
-                $rows[] = array_merge(['Total costs'], array_map(fn ($m) => $n2($A[$m]['pl']), $months));
-                $rows[] = array_merge(['Profit'], array_map(fn ($m) => $n2($A[$m]['net']), $months));
-                $rows[] = array_merge(['Margin %'], array_map(fn ($m) => $A[$m]['margin'] === null ? '' : number_format($A[$m]['margin'] * 100, 1), $months));
-                $rows[] = array_merge(['Refurbishment (not in costs)'], array_map(fn ($m) => $n2($A[$m]['capex']), $months));
+                $rows[] = $row('Total expenditure', fn ($m) => $A[$m]['pl']);
+                $rows[] = $row('Profit', fn ($m) => $A[$m]['net']);
+                $run = 0; $rows[] = array_merge(['Running profit'], array_map(function ($m) use (&$run, $A, $n2) { $run += $A[$m]['net']; return $n2($run); }, $months), [$n2($run)]);
+                $sales = array_sum(array_column($A, 'sales'));
+                $rows[] = array_merge(['Margin %'], array_map(fn ($m) => $A[$m]['margin'] === null ? '' : number_format($A[$m]['margin'] * 100, 1), $months), [$sales ? number_format($run / $sales * 100, 1) : '']);
+                $rows[] = $row('Refurbishment (not in costs)', fn ($m) => $A[$m]['capex']);
                 return $rows;
 
             case 'cash':

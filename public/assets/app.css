@@ -325,3 +325,16 @@ table.pay td.pact .btn{margin-right:6px}
   .cd .cd-w{position:absolute;top:2px;right:2px;width:13px;height:13px;font-size:9px}
   .cd.heat.h4 .cd-k,.cd.heat.h5 .cd-k{color:#fff}
 }
+
+.ytd{display:flex;flex-direction:column;gap:2px;align-items:flex-start;width:100%;margin-top:4px;padding:10px 12px;border:1px solid rgba(201,236,151,.28);border-radius:12px;background:rgba(255,255,255,.06);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ytd:hover{background:rgba(255,255,255,.11)} .ytd span{font-size:12px;opacity:.8} .ytd b{font-size:17px} .ytd .ytd-s{font-size:12px;opacity:.75}
+.ie-t table{min-width:max-content} .ie-t th,.ie-t td{white-space:nowrap}
+.ie-t thead th:first-child,.ie-t tbody th{position:sticky;left:0;background:var(--surface);z-index:1;text-align:left;font-weight:500}
+.ie-t tr.sec th{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700;padding-top:16px;background:var(--surface)}
+.ie-t tr.sum th,.ie-t tr.sum td{font-weight:700;border-top:1px solid var(--line)}
+.ie-t tr.prof th,.ie-t tr.prof td{background:var(--lime-soft)}
+.ie-t tr.run th,.ie-t tr.run td{font-weight:700;color:var(--s1)} .ie-t tr.mg td,.ie-t tr.mg th{color:var(--muted);font-size:12.5px}
+.ie-t td.tot,.ie-t th.tot{background:var(--sunk);font-weight:700;position:sticky;right:0;z-index:1} .ie-t td,.ie-t th{padding-left:9px;padding-right:9px}
+.ie-t tr.prof td.tot{background:#D7EEBB}
+.lnk{border:0;background:none;font:inherit;font-weight:700;color:var(--muted);cursor:pointer;padding:0} .lnk:hover{color:var(--brand);text-decoration:underline}
+.lg{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 5px 0 12px;vertical-align:-1px} .lg-bar{background:var(--s2)} .lg-line{height:3px;border-radius:2px;background:var(--s1);vertical-align:2px}
