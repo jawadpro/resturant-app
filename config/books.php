@@ -1,5 +1,72 @@
 <?php
 
+/**
+ * Inserts $add after the line $after, keeping the order of the list. Used for a bar's own expense lines.
+ */
+$insertAfter = function (array $list, string $after, array $add): array {
+    $out = [];
+    foreach ($list as $k => $v) { $out[$k] = $v; if ($k === $after) $out += $add; }
+    return $out;
+};
+
+$expenses = [
+    'alcohol' => ['en' => 'Alcohol & bar stock', 'th' => 'สุราและของใช้บาร์'],
+    'food' => ['en' => 'Kitchen food', 'th' => 'วัตถุดิบอาหาร'],
+    'thaifood' => ['en' => 'Thai food (Beer)', 'th' => 'อาหารไทย (เบียร์)'],
+    'ice' => ['en' => 'Ice', 'th' => 'น้ำแข็ง'],
+    'staffcomm' => ['en' => 'Staff commission', 'th' => 'ค่าคอมมิชชั่นพนักงาน'],
+    'hostcomm' => ['en' => 'Staff host commission', 'th' => 'ค่าคอมพนักงานออก'],
+    'bottlecomm' => ['en' => 'Bottle commission', 'th' => 'ค่าคอมขายขวด'],
+    'salaries' => ['en' => 'Salaries', 'th' => 'เงินเดือน'],
+    'advance' => ['en' => 'Staff advance', 'th' => 'เบิกเงินล่วงหน้า', 'group' => 'advance'],
+    'stafffood' => ['en' => 'Staff food', 'th' => 'อาหารพนักงาน'],
+    'utilities' => ['en' => 'Electricity & water', 'th' => 'ค่าไฟ / ค่าน้ำ'],
+    'internet' => ['en' => 'Internet', 'th' => 'ค่าอินเทอร์เน็ต'],
+    'rent' => ['en' => 'Rent', 'th' => 'ค่าเช่า'],
+    'security' => ['en' => 'Police / security', 'th' => 'ตำรวจ / รักษาความปลอดภัย'],
+    'maint' => ['en' => 'Repairs & cleaning', 'th' => 'ซ่อมบำรุง / ทำความสะอาด'],
+    'kitchenware' => ['en' => 'Kitchenware', 'th' => 'อุปกรณ์ครัว'],
+    'barware' => ['en' => 'Barware', 'th' => 'อุปกรณ์บาร์'],
+    'discounts' => ['en' => 'Discounts', 'th' => 'ส่วนลด'],
+    'promo' => ['en' => 'Promotions', 'th' => 'โปรโมชั่น'],
+    'office' => ['en' => 'Office, taxi & fuel', 'th' => 'สำนักงาน / แท็กซี่'],
+    'accounting' => ['en' => 'Accounting', 'th' => 'ค่าทำบัญชี'],
+    'visa' => ['en' => 'Visa & immigration fees', 'th' => 'ค่าวีซ่าและตรวจคนเข้าเมือง'],
+    'roomcost' => ['en' => 'Room costs', 'th' => 'ค่าใช้จ่ายห้องพัก'],
+    'othercost' => ['en' => 'Other costs', 'th' => 'ค่าใช้จ่ายอื่นๆ'],
+    'capex' => ['en' => 'Refurbishment', 'th' => 'ปรับปรุงร้าน', 'group' => 'capital'],
+];
+
+// BOOKS_EXPENSE_SET=detailed (set in a bar's .env) splits some combined lines and adds a few more.
+// The old combined lines stay for past nights ('legacy': hidden when entering new nights).
+if (env('BOOKS_EXPENSE_SET') === 'detailed') {
+    $old = fn (string $k) => ['en' => $expenses[$k]['en'].' (old)', 'th' => $expenses[$k]['th'], 'legacy' => true];
+    $expenses['utilities'] = $old('utilities');
+    $expenses['maint'] = $old('maint');
+    $expenses['office'] = $old('office');
+    $expenses['discounts'] = ['en' => 'Diners discounts', 'th' => 'ส่วนลดลูกค้า'];
+    $expenses = $insertAfter($expenses, 'utilities', [
+        'electricity' => ['en' => 'Electricity', 'th' => 'ค่าไฟ'],
+        'water' => ['en' => 'Water', 'th' => 'ค่าน้ำ'],
+        'gas' => ['en' => 'Gas', 'th' => 'ค่าแก๊ส'],
+    ]);
+    $expenses = $insertAfter($expenses, 'maint', [
+        'repairs' => ['en' => 'Repairs', 'th' => 'ค่าซ่อมบำรุง'],
+        'cleaning' => ['en' => 'Cleaning', 'th' => 'ค่าทำความสะอาด'],
+    ]);
+    $expenses = $insertAfter($expenses, 'discounts', [
+        'grabdisc' => ['en' => 'Grab discounts', 'th' => 'ส่วนลด Grab'],
+        'ownerdisc' => ['en' => 'Owners discounts', 'th' => 'ส่วนลดเจ้าของ'],
+    ]);
+    $expenses = $insertAfter($expenses, 'promo', [
+        'pr' => ['en' => 'Public relations', 'th' => 'ประชาสัมพันธ์'],
+    ]);
+    $expenses = $insertAfter($expenses, 'office', [
+        'officesupplies' => ['en' => 'Office supplies', 'th' => 'อุปกรณ์สำนักงาน'],
+        'taxifuel' => ['en' => 'Taxi and fuel', 'th' => 'ค่าแท็กซี่และน้ำมัน'],
+    ]);
+}
+
 // Business rules for the books app. Category keys are stored in the database; change labels freely,
 // but do not rename keys once there is data.
 return [
@@ -34,33 +101,8 @@ return [
     ],
 
     // group: null = running cost (in profit & loss), 'advance' = staff advance (asset), 'capital' = refurbishment.
-    'expenses' => [
-        'alcohol' => ['en' => 'Alcohol & bar stock', 'th' => 'สุราและของใช้บาร์'],
-        'food' => ['en' => 'Kitchen food', 'th' => 'วัตถุดิบอาหาร'],
-        'thaifood' => ['en' => 'Thai food (Beer)', 'th' => 'อาหารไทย (เบียร์)'],
-        'ice' => ['en' => 'Ice', 'th' => 'น้ำแข็ง'],
-        'staffcomm' => ['en' => 'Staff commission', 'th' => 'ค่าคอมมิชชั่นพนักงาน'],
-        'hostcomm' => ['en' => 'Staff host commission', 'th' => 'ค่าคอมพนักงานออก'],
-        'bottlecomm' => ['en' => 'Bottle commission', 'th' => 'ค่าคอมขายขวด'],
-        'salaries' => ['en' => 'Salaries', 'th' => 'เงินเดือน'],
-        'advance' => ['en' => 'Staff advance', 'th' => 'เบิกเงินล่วงหน้า', 'group' => 'advance'],
-        'stafffood' => ['en' => 'Staff food', 'th' => 'อาหารพนักงาน'],
-        'utilities' => ['en' => 'Electricity & water', 'th' => 'ค่าไฟ / ค่าน้ำ'],
-        'internet' => ['en' => 'Internet', 'th' => 'ค่าอินเทอร์เน็ต'],
-        'rent' => ['en' => 'Rent', 'th' => 'ค่าเช่า'],
-        'security' => ['en' => 'Police / security', 'th' => 'ตำรวจ / รักษาความปลอดภัย'],
-        'maint' => ['en' => 'Repairs & cleaning', 'th' => 'ซ่อมบำรุง / ทำความสะอาด'],
-        'kitchenware' => ['en' => 'Kitchenware', 'th' => 'อุปกรณ์ครัว'],
-        'barware' => ['en' => 'Barware', 'th' => 'อุปกรณ์บาร์'],
-        'discounts' => ['en' => 'Discounts', 'th' => 'ส่วนลด'],
-        'promo' => ['en' => 'Promotions', 'th' => 'โปรโมชั่น'],
-        'office' => ['en' => 'Office, taxi & fuel', 'th' => 'สำนักงาน / แท็กซี่'],
-        'accounting' => ['en' => 'Accounting', 'th' => 'ค่าทำบัญชี'],
-        'visa' => ['en' => 'Visa & immigration fees', 'th' => 'ค่าวีซ่าและตรวจคนเข้าเมือง'],
-        'roomcost' => ['en' => 'Room costs', 'th' => 'ค่าใช้จ่ายห้องพัก'],
-        'othercost' => ['en' => 'Other costs', 'th' => 'ค่าใช้จ่ายอื่นๆ'],
-        'capex' => ['en' => 'Refurbishment', 'th' => 'ปรับปรุงร้าน', 'group' => 'capital'],
-    ],
+    'expense_set' => env('BOOKS_EXPENSE_SET', 'standard'),
+    'expenses' => $expenses,
 
     'paid_from' => [
         'till' => ['en' => 'Till cash', 'th' => 'เงินสดในลิ้นชัก'],

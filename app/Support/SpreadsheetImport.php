@@ -25,6 +25,8 @@ class SpreadsheetImport
     private const INCOME = [['bar sales', 'bar'], ['food sales', 'food'], ['food income', 'food'], ['staff sales', 'staff'], ['staff away', 'away'], ['rooms rental', 'rooms'], ['room rental', 'rooms'], ['staff off', 'away'], ['monthly off', 'away'], ['staff drinks', 'staff'], ['kitchen', 'food'], ['boy drinks', 'staff'], ['discount', 'other'], ['other', 'other'], ['i l sales', 'other']];
     private const EXPENSES = [
         ['kitchenware', 'kitchenware'], ['kitchen ware', 'kitchenware'], ['kitchen equipment', 'kitchenware'], ['barware', 'barware'], ['bar ware', 'barware'], ['bar equipment', 'barware'],
+        ['grab discount', 'discounts'], ['owner discount', 'discounts'], ['owners discount', 'discounts'], ["owner's discount", 'discounts'], ['diners discount', 'discounts'], ["diner's discount", 'discounts'],
+        ['public relations', 'promo'], ['gas', 'utilities'], ['repair', 'maint'], ['office', 'office'], ['taxi', 'office'], ['stationery', 'office'],
         ['accounting', 'accounting'], ['accountant', 'accounting'], ['visa', 'visa'], ['immigration', 'visa'], ['work permit', 'visa'],
         ['alcohol', 'alcohol'], ['whiskey', 'alcohol'], ['staff drink', 'staffcomm'], ['boy drink', 'staffcomm'], ['staff off', 'hostcomm'], ['staff away', 'hostcomm'], ['monthly off', 'hostcomm'], ['staff bottle', 'bottlecomm'], ['bottle commission', 'bottlecomm'], ['staff sales commission', 'staffcomm'], ['staff host commission', 'hostcomm'], ['bottle sales commission', 'bottlecomm'],
         ['salaries', 'salaries'], ['staff wage', 'salaries'], ['staff salary', 'salaries'], ['manager salary', 'salaries'], ['cashier salary', 'salaries'], ['advance', 'advance'], ['electricity', 'utilities'], ['water', 'utilities'], ['satel', 'internet'], ['internet', 'internet'], ['ice', 'ice'], ['complex rent', 'rent'], ['toilet rent', 'rent'], ['rent', 'rent'],
@@ -102,6 +104,7 @@ class SpreadsheetImport
             $key = null;
             foreach ($table as [$prefix, $k]) if (str_starts_with($l, $prefix)) { $key = $k; break; }
             if (! $key && $section === 'exp') foreach (self::EXPENSE_WORDS as [$w, $k]) if (str_contains($l, $w)) { $key = $k; break; }
+            if ($key && $section === 'exp') $key = self::refine($key, $l);
             if (! $key) {
                 // Running totals and balances in the cash block are worked out by the app, so they are not imported.
                 if ($section !== 'cash' && self::hasNumbers($row, $days)) $out['unknown'][] = "{$sheet}: {$label}";
@@ -118,6 +121,22 @@ class SpreadsheetImport
                 unset($n);
             }
         }
+    }
+
+    /** With the detailed expense lines (BOOKS_EXPENSE_SET=detailed), a combined line goes to its own line where the label says which. */
+    public static function refine(string $key, string $l): string
+    {
+        $exp = config('books.expenses');
+        $has = fn (string ...$w) => (bool) array_filter($w, fn ($x) => str_contains($l, $x));
+        $k = match ($key) {
+            'utilities' => $has('electric') && $has('water') ? 'utilities' : ($has('water') ? 'water' : ($has('gas') ? 'gas' : 'electricity')),
+            'maint' => $has('clean', 'rubbish') && $has('repair', 'maint') ? 'maint' : ($has('clean', 'rubbish') ? 'cleaning' : 'repairs'),
+            'office' => $has('taxi', 'fuel') && $has('office', 'print', 'station') ? 'office' : ($has('taxi', 'fuel') ? 'taxifuel' : 'officesupplies'),
+            'promo' => $has('public relations') || str_starts_with($l, 'pr ') || $l === 'pr' ? 'pr' : 'promo',
+            'discounts' => $has('grab') ? 'grabdisc' : ($has('owner') ? 'ownerdisc' : 'discounts'),
+            default => $key,
+        };
+        return isset($exp[$k]) ? $k : $key;
     }
 
     private static function hasNumbers(array $row, int $days): bool

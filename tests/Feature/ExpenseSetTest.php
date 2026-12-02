@@ -1,0 +1,56 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Support\SpreadsheetImport;
+use Tests\TestCase;
+
+class ExpenseSetTest extends TestCase
+{
+    private function detailed(): array
+    {
+        putenv('BOOKS_EXPENSE_SET=detailed'); $_ENV['BOOKS_EXPENSE_SET'] = $_SERVER['BOOKS_EXPENSE_SET'] = 'detailed';
+        try { $c = require config_path('books.php'); } finally {
+            putenv('BOOKS_EXPENSE_SET'); unset($_ENV['BOOKS_EXPENSE_SET'], $_SERVER['BOOKS_EXPENSE_SET']);
+        }
+        return $c;
+    }
+
+    public function test_standard_set_is_unchanged(): void
+    {
+        $e = config('books.expenses');
+        $this->assertSame('Electricity & water', $e['utilities']['en']);
+        $this->assertSame('Discounts', $e['discounts']['en']);
+        $this->assertArrayNotHasKey('gas', $e);
+        $this->assertArrayNotHasKey('legacy', $e['maint']);
+    }
+
+    public function test_detailed_set_splits_lines_and_keeps_old_ones_for_past_nights(): void
+    {
+        $e = $this->detailed()['expenses'];
+        $keys = array_keys($e);
+        foreach (['electricity', 'water', 'gas', 'repairs', 'cleaning', 'officesupplies', 'taxifuel', 'pr', 'grabdisc', 'ownerdisc'] as $k) $this->assertArrayHasKey($k, $e);
+        $this->assertSame('Diners discounts', $e['discounts']['en']);
+        $this->assertSame('Taxi and fuel', $e['taxifuel']['en']);
+        foreach (['utilities', 'maint', 'office'] as $k) $this->assertTrue($e[$k]['legacy']);
+        // New lines sit next to the line they came from.
+        $this->assertSame(['utilities', 'electricity', 'water', 'gas'], array_slice($keys, array_search('utilities', $keys), 4));
+    }
+
+    public function test_import_puts_spreadsheet_lines_on_the_detailed_lines(): void
+    {
+        $this->assertSame('maint', SpreadsheetImport::refine('maint', 'cleaning'), 'standard set keeps the combined line');
+        config(['books.expenses' => $this->detailed()['expenses']]);
+        $this->assertSame('water', SpreadsheetImport::refine('utilities', 'water'));
+        $this->assertSame('electricity', SpreadsheetImport::refine('utilities', 'electricity'));
+        $this->assertSame('utilities', SpreadsheetImport::refine('utilities', 'electricity & water'));
+        $this->assertSame('cleaning', SpreadsheetImport::refine('maint', 'rubbish'));
+        $this->assertSame('repairs', SpreadsheetImport::refine('maint', 'maintenance'));
+        $this->assertSame('taxifuel', SpreadsheetImport::refine('office', 'fuel'));
+        $this->assertSame('officesupplies', SpreadsheetImport::refine('office', 'printing'));
+        $this->assertSame('grabdisc', SpreadsheetImport::refine('discounts', 'grab discounts'));
+        $this->assertSame('ownerdisc', SpreadsheetImport::refine('discounts', 'owners discount'));
+        $this->assertSame('discounts', SpreadsheetImport::refine('discounts', 'discounts'));
+        $this->assertSame('pr', SpreadsheetImport::refine('promo', 'public relations'));
+    }
+}
