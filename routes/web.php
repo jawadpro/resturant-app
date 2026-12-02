@@ -51,6 +51,7 @@ Route::middleware(['installed', AuthenticateSession::class])->group(function () 
         Route::post('/api/payroll/start', [PayrollController::class, 'start']);
         Route::get('/api/reports/{type}/preview', [ReportController::class, 'preview']);
         Route::get('/reports/{type}.csv', [ReportController::class, 'download']);
+        Route::get('/reports/{type}.xlsx', [ReportController::class, 'downloadXlsx']);
         Route::post('/api/users', [UserController::class, 'store']);
         Route::post('/api/users/{user}/reset', [UserController::class, 'resetPassword']);
         Route::post('/api/users/{user}/toggle', [UserController::class, 'toggle']);

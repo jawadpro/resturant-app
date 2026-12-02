@@ -54,7 +54,10 @@ class NightPaymentsTest extends TestCase
 
         $daily = $this->actingAs($owner)->get("/reports/daily.csv?from={$today}&to={$today}")->assertOk()->streamedContent();
         $lines = array_values(array_filter(explode("\r\n", ltrim($daily, "\xEF\xBB\xBF"))));
-        $head = str_getcsv($lines[0]); $row = str_getcsv($lines[1]);
+        // The file opens with a title block; the table starts at the row beginning with "Date".
+        $h = array_key_first(array_filter($lines, fn ($l) => str_starts_with($l, 'Date,')));
+        $this->assertStringContainsString('Daily summary report', $daily);
+        $head = str_getcsv($lines[$h]); $row = str_getcsv($lines[$h + 1]);
         $this->assertContains('Grab', $head);
         $this->assertSame('800.00', $row[array_search('Grab', $head)]);
         $this->assertSame('1200.00', $row[array_search('Cash sales', $head)]);

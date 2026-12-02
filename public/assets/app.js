@@ -322,7 +322,7 @@ function vIE() {
   const yb = (y, ch, lab) => `<button class="iconbtn mp-nav" data-act="ieyear" data-v="${y}" aria-label="${lab}"${+y < +fy || +y > +cy ? ' disabled' : ''}>${ch}</button>`;
   const to = cur ? TODAY : `${Y}-12-31`, range = `${MON[+months[0].slice(5) - 1]}–${MON[+months[months.length - 1].slice(5) - 1]} ${Y}`;
   const body = `<div class="ent-top"><div class="mpick">${yb(+Y - 1, '‹', 'Previous year')}<span class="mp-btn" style="min-width:0;cursor:default">${Y}</span>${yb(+Y + 1, '›', 'Next year')}${cur ? '' : `<button class="btn sm ghost" data-act="ieyear" data-v="${cy}">This year</button>`}</div>
-      <a class="btn" style="color:var(--ink);text-decoration:none" href="/reports/pl.csv?from=${months[0]}-01&to=${to}" download>${ic('dl', 17)} Download CSV</a></div>
+      <span class="row" style="gap:8px"><a class="btn pri" href="/reports/pl.xlsx?from=${months[0]}-01&to=${to}" download>${ic('dl', 17)} Download Excel</a><a class="btn" style="color:var(--ink);text-decoration:none" href="/reports/pl.csv?from=${months[0]}-01&to=${to}" download>CSV</a></span></div>
     <div class="kpis">
       <div class="card kpi"><div class="head"><span class="ic">${ic('up', 18)}</span>${dl(T.sales, lyT && lyT.sales)}</div><div class="v tn">${fmt(T.sales)}</div><div class="l">Income · ${range}</div></div>
       <div class="card kpi"><div class="head"><span class="ic">${ic('down', 18)}</span>${dl(T.pl, lyT && lyT.pl, false)}</div><div class="v tn">${fmt(T.pl)}</div><div class="l">Expenditure · ${range}</div></div>
@@ -656,13 +656,13 @@ function vReports() {
   const table = !P ? '<p class="muted">Loading preview…</p>' : P.count === 0 ? '<p class="muted">Nothing in these dates.</p>' :
     `<div class="tbl"><table><thead><tr>${P.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${P.rows.map(r => `<tr>${r.map(v => `<td class="${/^-?\d+(\.\d+)?$/.test(String(v)) ? 'n' : ''}">${esc(/^-?\d+\.\d\d$/.test(String(v)) ? fmtN(+v) : v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${P.count > 8 ? `<p class="muted small" style="margin:10px 0 0">Showing the first 8 rows. The download has all ${P.count}.</p>` : ''}`;
   const href = `/reports/${R.type}.csv?from=${R.from}&to=${R.to}`;
-  const body = `<div class="reports">${Object.entries(REPORTS).map(([k, r]) => `<button class="rep" data-act="reptype" data-v="${k}" aria-pressed="${k === R.type}"><span class="ic">${ic(r[2], 19)}</span><b>${r[0]}</b><span>${r[1]}</span></button>`).join('')}</div>
-    <section class="card"><div class="card-h"><div><h2>${rep[0]}</h2><div class="muted small">${R.type === 'payroll' ? (PAY ? PAY.period : '') : `${shortD(R.from)} ${R.from.slice(0, 4)} to ${shortD(R.to)} ${R.to.slice(0, 4)}`}${P ? ` · ${P.count} rows` : ''}</div></div><a class="btn pri" href="${href}" download>${ic('dl', 17)} Download CSV</a></div>
+  let body = `<div class="reports">${Object.entries(REPORTS).map(([k, r]) => `<button class="rep" data-act="reptype" data-v="${k}" aria-pressed="${k === R.type}"><span class="ic">${ic(r[2], 19)}</span><b>${r[0]}</b><span>${r[1]}</span></button>`).join('')}</div>
+    <section class="card"><div class="card-h"><div><h2>${rep[0]}</h2><div class="muted small">${R.type === 'payroll' ? (PAY ? PAY.period : '') : `${shortD(R.from)} ${R.from.slice(0, 4)} to ${shortD(R.to)} ${R.to.slice(0, 4)}`}${P ? ` · ${P.count} rows` : ''}</div></div><div class="row" style="gap:8px"><a class="btn pri" href="${href.replace('.csv?', '.xlsx?')}" download>${ic('dl', 17)} Download Excel</a><a class="btn" href="${href}" download>CSV</a></div></div>
       ${R.type === 'payroll' ? '' : `<div class="range" style="margin-bottom:14px"><label class="f" for="rf">From<input type="date" id="rf" value="${R.from}" max="${TODAY}" data-rep="from"></label><label class="f" for="rt">To<input type="date" id="rt" value="${R.to}" max="${TODAY}" data-rep="to"></label>
         <div class="chips">${quick.map(([l, f, t]) => `<button data-act="repq" data-f="${f}" data-t="${t}" aria-pressed="${R.from === f && R.to === t}">${l}</button>`).join('')}</div></div>`}
       ${table}</section>`;
   body += `<p class="muted small" style="margin:4px 0 0">Got an updated Excel workbook? <button class="lnk" style="color:var(--s1)" data-act="go" data-v="import">Import a spreadsheet</button></p>`;
-  return ['Reports', 'Pick a report and dates, then download it as a CSV file for Excel or the accountant.', body];
+  return ['Reports', 'Pick a report and dates, then download it as a formatted Excel file or a plain CSV for the accountant.', body];
 }
 let prevKey = '';
 async function loadPreview() {

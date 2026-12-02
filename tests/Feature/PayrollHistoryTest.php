@@ -64,6 +64,13 @@ class PayrollHistoryTest extends TestCase
         $this->assertStringContainsString(number_format($gross, 2, '.', ''), $csv);
         $this->assertStringContainsString('Running profit', $csv);
         $this->assertStringContainsString('Total', $csv);
+        $x = $this->actingAs($ron)->get('/reports/pl.xlsx?from=2026-01-01&to=2026-11-30')->assertOk()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $f = tempnam(sys_get_temp_dir(), 't'); file_put_contents($f, $x->getContent());
+        $z = new \ZipArchive(); $this->assertTrue($z->open($f) === true);
+        $sheet = $z->getFromName('xl/worksheets/sheet1.xml'); $z->close(); @unlink($f);
+        $this->assertStringContainsString('Income and expenditure report', $sheet);
+        $this->assertStringContainsString('Salaries (incl. approved payroll)', $sheet);
         $this->actingAs($this->user('manager', 'q'))->getJson('/api/bootstrap')->assertOk()->assertJsonCount(1, 'payCosts');
         $this->actingAs($this->user('staff', 'donut'))->getJson('/api/bootstrap')->assertOk()->assertJsonMissingPath('payCosts');
     }
