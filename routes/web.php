@@ -33,7 +33,6 @@ Route::middleware(['installed', AuthenticateSession::class])->group(function () 
 
     // Manager and owner
     Route::middleware('role:owner,manager')->group(function () {
-        Route::post('/api/nights/{date}/approve', [NightController::class, 'approve']);
         Route::post('/api/nights/{date}/send-back', [NightController::class, 'sendBack']);
         Route::post('/api/nights/{date}/close', [NightController::class, 'close']);
         Route::delete('/api/nights/{date}', [NightController::class, 'unclose']);
@@ -41,6 +40,8 @@ Route::middleware(['installed', AuthenticateSession::class])->group(function () 
 
     // Owner only
     Route::middleware('role:owner')->group(function () {
+        // Only an owner approves a night; until then it is not counted in the profit figures.
+        Route::post('/api/nights/{date}/approve', [NightController::class, 'approve']);
         Route::post('/api/nights/{date}/reopen', [NightController::class, 'reopen']);
         // Payroll (salaries) is for the owner only.
         Route::get('/api/payroll/periods', [PayrollController::class, 'periods']);

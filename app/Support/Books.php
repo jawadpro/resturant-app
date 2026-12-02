@@ -54,10 +54,11 @@ class Books
             ->orderBy('date')->get();
     }
 
+    /** A month's income and expenditure. Only nights an owner has approved are counted. */
     public static function month(string $ym): array
     {
         $start = CarbonImmutable::parse($ym.'-01');
-        $nights = static::nights($start->format('Y-m-d'), $start->endOfMonth()->format('Y-m-d'));
+        $nights = static::nights($start->format('Y-m-d'), $start->endOfMonth()->format('Y-m-d'))->where('status', 'approved');
         $a = ['sales' => 0.0, 'pl' => 0.0, 'capex' => 0.0, 'inc' => [], 'exp' => [], 'nights' => 0];
         foreach ($nights as $n) {
             $c = static::calc($n);

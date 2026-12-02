@@ -79,8 +79,8 @@ class AppController extends Controller
     }
 
     /**
-     * Who approves the night, from the real logins: the active manager (or "the manager" if there
-     * are several); if nobody is a manager, the owner. The .env names are only a fallback.
+     * Who approves the night, from the real logins: only owners approve, so it is the owner's name
+     * ("Ron or Lonnie" when there are two). The .env names are only a fallback.
      */
     private function people(): array
     {
@@ -89,9 +89,9 @@ class AppController extends Controller
         $managers = $active->where('role', 'manager')->pluck('name')->values();
         $owner = $owners->count() === 1 ? $owners[0] : ($owners->count() > 1 ? 'the owner' : config('books.owner_name'));
         $approver = match (true) {
-            $managers->count() === 1 => $managers[0],
-            $managers->count() > 1 => 'the manager',
-            default => $owner,
+            $owners->count() === 0 => config('books.owner_name'),
+            $owners->count() <= 3 => $owners->count() === 1 ? $owners[0] : $owners->slice(0, -1)->implode(', ').' or '.$owners->last(),
+            default => 'the owner',
         };
         return [$owner, $approver];
     }

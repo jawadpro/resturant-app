@@ -78,7 +78,8 @@ function monthAgg(ym, upto) {
     const ds = `${ym}-${String(i).padStart(2, '0')}`, d = NIGHTS[ds], st = statusOf(ds);
     if (st === 'missing') a.missing.push(ds);
     if (!d || d.status === 'closed' || d.status === 'draft') { a.daily.push(null); continue; }
-    if (d.status === 'submitted') a.pending.push(ds);
+    // Only nights an owner has approved count in the figures.
+    if (d.status === 'submitted') { a.pending.push(ds); a.daily.push(null); continue; }
     const c = dayCalc(d); a.sales += c.sales; a.pl += c.pl; a.capex += c.capex; if (c.sales > 0) a.nights++;
     for (const [k, v] of Object.entries(d.inc || {})) a.inc[k] = (a.inc[k] || 0) + n0(v);
     for (const l of d.exp) if (!(EXPK[l.cat] || {}).g) a.exp[l.cat] = (a.exp[l.cat] || 0) + n0(l.amt);
@@ -153,7 +154,7 @@ function navItems() {
   if (ME.role === 'staff') return [['night', th() ? 'คืนนี้' : 'Tonight', 'night'], ['mine', th() ? 'รายการของฉัน' : 'My entries', 'list']];
   const pend = Object.values(NIGHTS).filter(d => d.status === 'submitted').length;
   // Managers only do daily input: no Dashboard (profit), Payroll or reports.
-  if (ME.role !== 'owner') return [['entries', 'Daily entries', 'cal', pend]];
+  if (ME.role !== 'owner') return [['entries', 'Daily entries', 'cal']];
   const items = [['dash', 'Dashboard', 'dash'], ['entries', 'Daily entries', 'cal', pend], ['payroll', 'Payroll', 'team']];
   items.push(['ie', 'Income & expenditure', 'chart', 0, 'I&E'], ['reports', 'Reports', 'rep'], ['import', 'Import', 'upl'], ['users', 'Users', 'users']);
   return items;
@@ -228,7 +229,7 @@ function vDash() {
   const noR = []; for (const [k, d] of Object.entries(NIGHTS)) if (d.status !== 'approved') for (const l of d.exp) if (l.receipt === false && n0(l.amt) >= CFG.receiptFlag) noR.push(k);
   const owed = Object.values(NIGHTS).reduce((s, d) => s + d.exp.filter(l => l.paid === 'owner').reduce((x, l) => x + n0(l.amt), 0), 0);
   const attn = [];
-  if (pend.length) attn.push(`<button data-act="go" data-v="entries"><span class="dot" style="background:var(--warn-soft);color:var(--warn)">${pend.length}</span><span><b>Waiting for approval</b><span class="t">${pend.map(shortD).join(', ')}</span></span></button>`);
+  if (pend.length) attn.push(`<button data-act="go" data-v="entries"><span class="dot" style="background:var(--warn-soft);color:var(--warn)">${pend.length}</span><span><b>Waiting for your approval</b><span class="t">Not in the figures until approved · ${pend.map(shortD).join(', ')}</span></span></button>`);
   if (a.missing.length) attn.push(`<button data-act="go" data-v="entries"><span class="dot" style="background:var(--crit-soft);color:var(--crit)">${a.missing.length}</span><span><b>Nights with nothing entered</b><span class="t">${a.missing.slice(0, 12).map(shortD).join(', ')}${a.missing.length > 12 ? '…' : ''}</span></span></button>`);
   if (noR.length) attn.push(`<button data-act="go" data-v="entries"><span class="dot" style="background:var(--warn-soft);color:var(--warn)">${noR.length}</span><span><b>Expenses over ฿${CFG.receiptFlag} without a receipt</b><span class="t">${[...new Set(noR)].map(shortD).join(', ')}</span></span></button>`);
   if (!attn.length) attn.push(`<div class="banner b-good">All caught up.</div>`);
@@ -369,7 +370,7 @@ function vEntries() {
     if (!d) { if (ds < FIRST && ds !== TODAY) continue;
       rows.push(`<tr><td><b>${shortD(ds)}</b><span class="s2">${DOW[dO(ds).getUTCDay()]}</span></td><td class="muted">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td>${pill(ds === TODAY ? 'draft' : 'missing')}</td><td class="n"><button class="btn sm" data-act="startday" data-v="${ds}">Add entry</button> <button class="btn sm ghost" data-act="closeday" data-v="${ds}">Mark closed</button></td></tr>`); continue; }
     const c = dayCalc(d);
-    rows.push(`<tr class="click" data-act="open" data-v="${ds}"><td><b>${shortD(ds)}</b><span class="s2">${DOW[dO(ds).getUTCDay()]}</span></td><td>${esc(d.by || '')}</td><td class="n">${d.status === 'closed' ? '—' : fmtN(c.sales)}</td><td class="n">${d.status === 'closed' ? '—' : fmtN(c.pl)}</td><td class="n">${c.variance == null ? '<span class="muted">—</span>' : Math.abs(c.variance) <= 20 ? '<span style="color:var(--good)">OK</span>' : `<span class="neg">${fmt(c.variance)}</span>`}</td><td>${pill(d.status)}</td><td class="n"><button class="btn sm ${d.status === 'submitted' ? 'pri' : ''}">${d.status === 'submitted' ? 'Review' : 'Open'}</button></td></tr>`);
+    rows.push(`<tr class="click" data-act="open" data-v="${ds}"><td><b>${shortD(ds)}</b><span class="s2">${DOW[dO(ds).getUTCDay()]}</span></td><td>${esc(d.by || '')}</td><td class="n">${d.status === 'closed' ? '—' : fmtN(c.sales)}</td><td class="n">${d.status === 'closed' ? '—' : fmtN(c.pl)}</td><td class="n">${c.variance == null ? '<span class="muted">—</span>' : Math.abs(c.variance) <= 20 ? '<span style="color:var(--good)">OK</span>' : `<span class="neg">${fmt(c.variance)}</span>`}</td><td>${pill(d.status)}</td><td class="n"><button class="btn sm ${d.status === 'submitted' && isOwner() ? 'pri' : ''}">${d.status === 'submitted' && isOwner() ? 'Review' : 'Open'}</button></td></tr>`);
   }
   const cal = UI.entView === 'cal';
   const body = `<div class="ent-top">${monthPick(ym)}<div class="seg" role="group" aria-label="View"><button data-act="entview" data-v="list" aria-pressed="${!cal}">${ic('list', 15)} List</button><button data-act="entview" data-v="cal" aria-pressed="${cal}">${ic('cal', 15)} Calendar</button></div></div>
@@ -491,10 +492,15 @@ function vEntry() {
   if (!d) return [longD(date), '', `${back}<section class="card empty"><p>Nothing entered for this night.</p></section>`];
   if (d.status === 'closed') return [longD(date), '', `${back}<section class="card empty"><h3>Bar closed</h3><p class="muted">No trading this night.</p>${ME.role !== 'staff' ? `<button class="btn" data-act="unclose">Undo</button>` : ''}</section>`];
   let banner = '', acts = '';
-  if (ME.role !== 'staff') {
-    if (d.status === 'submitted') { banner = `<div class="banner b-warn"><b>Check and approve.</b> ${esc(d.by)} sent this${d.submittedAt ? ` at ${d.submittedAt.slice(11)}` : ''}. Check the till and the receipts, fix anything, then approve.</div>`; acts = `<button class="btn ghost" data-act="sendback">Send back</button><button class="btn" data-act="approve">Approve</button>`; }
-    if (d.status === 'approved') { banner = `<div class="banner b-good"><b>Approved${d.approvedBy ? ` by ${esc(d.approvedBy)}` : ''}.</b> This night is locked.${ME.role === 'owner' ? ' Only you can reopen it.' : ''}</div>`; if (ME.role === 'owner') acts = `<button class="btn ghost" data-act="reopen">Reopen</button>`; }
+  if (ME.role === 'owner') {
+    if (d.status === 'submitted') { banner = `<div class="banner b-warn"><b>Check and approve.</b> ${esc(d.by)} sent this${d.submittedAt ? ` at ${d.submittedAt.slice(11)}` : ''}. Check the till and the receipts, fix anything, then approve. It counts in the I&amp;E once approved.</div>`; acts = `<button class="btn ghost" data-act="sendback">Send back</button><button class="btn" data-act="approve">Approve</button>`; }
+    if (d.status === 'approved') { banner = `<div class="banner b-good"><b>Approved${d.approvedBy ? ` by ${esc(d.approvedBy)}` : ''}.</b> This night is locked. Only an owner can reopen it.</div>`; acts = `<button class="btn ghost" data-act="reopen">Reopen</button>`; }
     if (d.status === 'draft') { banner = `<div class="banner b-info">Being filled in by ${esc(d.by || '')}.</div>`; acts = `<button class="btn" data-act="approve">Approve</button>`; }
+  } else if (ME.role === 'manager') {
+    // Managers fill in and submit; an owner approves.
+    if (d.status === 'submitted') { banner = `<div class="banner b-warn"><b>Waiting for ${esc(MGR())} to approve.</b> ${esc(d.by)} sent this${d.submittedAt ? ` at ${d.submittedAt.slice(11)}` : ''}. You can still fix it until it is approved.</div>`; acts = `<button class="btn ghost" data-act="sendback">Send back</button>`; }
+    if (d.status === 'approved') banner = `<div class="banner b-good"><b>Approved${d.approvedBy ? ` by ${esc(d.approvedBy)}` : ''}.</b> This night is locked.</div>`;
+    if (d.status === 'draft') { banner = `<div class="banner b-info">${d.by ? `Being filled in by ${esc(d.by)}. ` : ''}Fill in steps 1 to 5, then send it to ${esc(MGR())} to approve.</div>`; acts = `<button class="btn pri" data-act="submit">Send for approval</button>`; }
   } else banner = d.status === 'approved' ? `<div class="banner b-good">Approved. Thanks!</div>` : `<div class="banner b-warn">Sent to ${esc(MGR())}. You can’t change it now.</div>`;
   return [longD(date), d.by ? `Entered by ${esc(d.by)}${d.by === 'Excel import' ? ' · from the old spreadsheet' : ''}` : '', `<div class="row between">${back}${pill(d.status)}</div>${banner}${entryForm(date)}${sumBar(date, acts, canEdit(d))}`];
 }

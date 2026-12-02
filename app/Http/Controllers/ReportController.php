@@ -62,7 +62,7 @@ class ReportController extends Controller
 
     private const NOTES = [
         'nights' => 'Includes approved nights and nights waiting for approval. Drafts and closed nights are not included.',
-        'pl' => 'Includes approved nights and nights waiting for approval. Salaries include every approved pay period from Payroll, in the month the period ends. Refurbishment is shown separately and is not a running cost. Staff advances are not included.',
+        'pl' => 'Only nights approved by the owner are counted; nights waiting for approval are left out until they are approved. Salaries include every approved pay period from Payroll, in the month the period ends. Refurbishment is shown separately and is not a running cost. Staff advances are not included.',
         'payroll' => 'Gross pay is the half-month salary less days off and late fines. Rent, electricity and advances are then taken off. Net pay is rounded to the nearest baht.',
     ];
 
