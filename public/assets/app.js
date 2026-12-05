@@ -314,7 +314,8 @@ function vIE() {
   const dl = (c, p, good = true) => { if (!lyT || !p) return ''; const d = (c / p - 1) * 100, up = d >= 0; return `<span class="delta ${(up === good) ? 'd-up' : 'd-down'}">${up ? '↗' : '↘'} ${Math.abs(d).toFixed(0)}% vs ${ly}</span>`; };
   const cell = v => `<td class="n">${v ? fmtN(v) : '<span class="muted">—</span>'}</td>`;
   const line = (label, f, cls = '') => { const v = A.map(f), tot = v.reduce((s, x) => s + x, 0); return `<tr class="${cls}"><th scope="row">${label}</th>${v.map((x, i) => has(A[i]) || x ? cell(x) : cell(0)).join('')}<td class="n tot">${fmtN(tot)}</td></tr>`; };
-  const incK = INC.filter(c => A.some(a => a.inc[c.k])), expK = EXP.filter(c => !c.g && A.some(a => a.exp[c.k]));
+  const incK = INC.filter(c => A.some(a => a.inc[c.k])), expK = EXP.filter(c => !c.g && A.some(a => a.exp[c.k]))
+    .sort((a, b) => (a.k === 'othercost') - (b.k === 'othercost') || a.en.localeCompare(b.en)); // A to Z, Other costs last
   let run = 0; const runV = A.map(a => (run += a.net));
   const rows = [
     `<tr class="sec"><th colspan="${months.length + 2}">Income</th></tr>`,

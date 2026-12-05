@@ -157,7 +157,9 @@ class ReportController extends Controller
                 $rows[] = $row('Total income', fn ($m) => $A[$m]['sales']);
                 $rows[] = [];
                 $rows[] = array_pad(['EXPENDITURE'], count($months) + 2, '');
-                foreach ($exp as $k => $c) {
+                // Expense lines A to Z, "Other costs" last (same order as the app's I&E page and expense list).
+                $az = $exp; uksort($az, fn ($a, $b) => (($a === 'othercost') <=> ($b === 'othercost')) ?: strcasecmp($exp[$a]['en'], $exp[$b]['en']));
+                foreach ($az as $k => $c) {
                     if (isset($c['group'])) continue;
                     if (! array_filter($months, fn ($m) => ! empty($A[$m]['exp'][$k]))) continue;
                     $rows[] = $row($k === 'salaries' ? 'Salaries (incl. approved payroll)' : $c['en'], fn ($m) => $A[$m]['exp'][$k] ?? 0);
