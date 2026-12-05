@@ -66,7 +66,7 @@ function dayCalc(d) {
   const sales = Object.values(d.inc || {}).reduce((a, b) => a + n0(b), 0); let pl = 0, capex = 0, till = 0;
   for (const l of d.exp || []) { const a = n0(l.amt), g = (EXPK[l.cat] || {}).g; if (g === 'capital') capex += a; else if (g !== 'advance') pl += a; if (l.paid === 'till') till += a; }
   const cashSales = sales - n0(d.qr) - n0(d.card) - n0(d.grab);
-  const expected = d.float == null ? null : n0(d.float) + cashSales - till - n0(d.banked);
+  const expected = d.float == null ? null : n0(d.float) + n0(d.topup) + cashSales - till - n0(d.banked);
   const variance = (expected == null || d.counted == null || d.counted === '') ? null : n0(d.counted) - expected;
   return { sales, pl, capex, till, cashSales, expected, variance, net: sales - pl };
 }
@@ -96,13 +96,13 @@ function payCalc(r) {
   return { half, daily, absDed: n0(r.abs) * daily, gross, rent, elec, adv, carry: n0(r.rent) + n0(r.elec) + n0(r.adv) - rent - elec - adv, pay: left };
 }
 function newDay(date) {
-  return { date, inc: {}, qr: null, card: null, grab: null, banked: null, float: date === TODAY ? LASTCOUNT : null, counted: null, status: 'draft', by: ME.name, note: '',
+  return { date, inc: {}, qr: null, card: null, grab: null, banked: null, topup: null, topupNote: '', float: date === TODAY ? LASTCOUNT : null, counted: null, status: 'draft', by: ME.name, note: '',
     exp: [{ id: uid(), cat: 'staffcomm', amt: null, note: '', paid: 'till', receipt: null, auto: true }], _new: true };
 }
 
 /* ---------- autosave ---------- */
 const SAVE = { timer: null, busy: false, again: false, state: 'saved', ver: 0, dirty: false };
-function payload(d) { return { inc: d.inc, exp: d.exp.map(l => ({ id: l.id, cat: l.cat, amt: l.amt, paid: l.paid, note: l.note, auto: !!l.auto })), qr: d.qr, card: d.card, grab: d.grab, banked: d.banked, float: d.float, counted: d.counted, note: d.note }; }
+function payload(d) { return { inc: d.inc, exp: d.exp.map(l => ({ id: l.id, cat: l.cat, amt: l.amt, paid: l.paid, note: l.note, auto: !!l.auto })), qr: d.qr, card: d.card, grab: d.grab, banked: d.banked, topup: d.topup, topupNote: d.topupNote, float: d.float, counted: d.counted, note: d.note }; }
 function setSaveState(s) { SAVE.state = s; const e = document.getElementById('savestate'); if (e) e.textContent = s === 'saving' ? (th() ? 'กำลังบันทึก…' : 'Saving…') : s === 'error' ? (th() ? 'บันทึกไม่สำเร็จ' : 'Not saved, retrying…') : (th() ? 'บันทึกแล้ว ✓' : 'Saved ✓'); }
 function queueSave() { SAVE.ver++; SAVE.dirty = true; setSaveState('saving'); clearTimeout(SAVE.timer); SAVE.timer = setTimeout(saveNow, 700); }
 async function saveNow() {
@@ -442,6 +442,8 @@ function entryForm(date) {
       <section class="card">${H(4, T ? 'นับเงินสด' : 'Count the cash', T ? 'นับเงินในลิ้นชักตอนปิดร้าน' : 'Count the drawer at closing. The app tells you if it’s short or over.')}
         <div class="fl"><label for="f-float">${T ? 'เงินทอนตั้งต้น' : 'Opening float'}<small>${T ? 'เงินทอนตอนเปิดร้าน' : 'Change in the till when you opened'}</small></label>${mi('f-float', d.float, !ed, 'data-f="float"')}</div>
         <div class="fl"><label for="f-banked">${T ? 'นำฝากธนาคาร' : 'Taken to the bank'}</label>${mi('f-banked', d.banked, !ed, 'data-f="banked"')}</div>
+        ${CFG.topup ? `<div class="fl"><label for="f-topup">${T ? 'เงินที่เติมเข้าลิ้นชัก' : 'Cash added to the till'}<small>${T ? 'เช่น เจ้าของเติมเงินเพราะเงินขาด ไม่นับเป็นยอดขาย' : 'e.g. the owner topping up a shortage. Not counted as sales.'}</small></label>${mi('f-topup', d.topup, !ed, 'data-f="topup"')}</div>
+        <div class="fl fl-note" id="topupnote-row" ${n0(d.topup) || d.topupNote ? '' : 'hidden'}><input type="text" id="f-topupnote" maxlength="500" data-f="topupNote" value="${esc(d.topupNote)}" placeholder="${T ? 'ใครเติม และทำไม' : 'Who added it and why? (e.g. Ron, short on 3 Dec)'}" ${!ed ? 'disabled' : ''} aria-label="Reason for adding cash"></div>` : ''}
         <div class="calc tot"><span>${T ? 'เงินสดที่ควรมี' : 'Should be in the till'}</span><b class="v" id="o-exp">${c.expected == null ? '—' : fmt(c.expected)}</b></div>
         <div class="fl"><label for="f-counted">${T ? 'เงินสดที่นับได้' : 'Cash counted'}</label>${mi('f-counted', d.counted, !ed, 'data-f="counted"')}</div>
         <div class="calc"><span>${T ? 'ส่วนต่าง' : 'Difference'}</span><span id="o-var">${varPill(c)}</span></div></section>
@@ -462,7 +464,7 @@ function sumBar(date, actions, showSave) {
 }
 function upd() {
   const d = NIGHTS[UI.date]; if (!d) return; const c = dayCalc(d); const s = (i, v) => { const e = document.getElementById(i); if (e) e.innerHTML = v; };
-  s('o-sales', fmt(c.sales)); s('o-cs', fmt(c.cashSales)); s('o-exp', c.expected == null ? '—' : fmt(c.expected)); s('o-var', varPill(c)); s('b-s', fmt(c.sales)); s('b-e', fmt(c.pl)); s('b-n', fmt(c.net));
+  s('o-sales', fmt(c.sales)); s('o-cs', fmt(c.cashSales)); s('o-exp', c.expected == null ? '—' : fmt(c.expected)); s('o-var', varPill(c)); const tn = document.getElementById('topupnote-row'); if (tn && n0(d.topup)) tn.hidden = false; s('b-s', fmt(c.sales)); s('b-e', fmt(c.pl)); s('b-n', fmt(c.net));
   const dr = CFG.drinkPrice ? n0(d.inc.staff) / CFG.drinkPrice : 0; s('drinks', Number.isInteger(dr) && dr > 0 ? `${dr} ${th() ? 'แก้ว' : 'drinks'} × ฿${CFG.drinkPrice}` : '');
 }
 

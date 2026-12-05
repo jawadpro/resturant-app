@@ -173,14 +173,15 @@ class ReportController extends Controller
                 return $rows;
 
             case 'cash':
-                $rows = [['Date', 'Entered by', 'Opening float', 'Cash sales', 'Paid from till', 'Taken to bank', 'Expected in till', 'Counted', 'Over (+) / short (−)']];
+                $tu = (bool) config('books.float_topup');
+                $rows = [array_merge(['Date', 'Entered by', 'Opening float', 'Cash sales', 'Paid from till', 'Taken to bank'], $tu ? ['Cash added', 'Reason for adding'] : [], ['Expected in till', 'Counted', 'Over (+) / short (−)'])];
                 foreach (Books::nights($from, $to) as $n) {
                     if ($n->opening_float === null && $n->counted === null) continue;
                     $c = Books::calc($n);
-                    $rows[] = [$n->dateString(), $n->entered_by, $n2($n->opening_float), $n2($c['cashSales']), $n2($c['till']), $n2($n->banked),
-                        $c['expected'] === null ? '' : $n2($c['expected']), $n->counted === null ? '' : $n2($n->counted), $c['variance'] === null ? '' : $n2($c['variance'])];
+                    $rows[] = array_merge([$n->dateString(), $n->entered_by, $n2($n->opening_float), $n2($c['cashSales']), $n2($c['till']), $n2($n->banked)], $tu ? [$n2($n->topup), $n->topup_note] : [],
+                        [$c['expected'] === null ? '' : $n2($c['expected']), $n->counted === null ? '' : $n2($n->counted), $c['variance'] === null ? '' : $n2($c['variance'])]);
                 }
-                return $total($rows, [3, 4, 5, 8]);
+                return $total($rows, $tu ? [3, 4, 5, 6, 10] : [3, 4, 5, 8]);
 
             case 'payroll':
                 $p = PayrollPeriod::with('lines')->latest('start_date')->first();
@@ -200,6 +201,7 @@ class ReportController extends Controller
                     if ($n->card) $rows[] = array_merge($base, ['Payment', 'Card', $n2($n->card), '', '', '']);
                     if ($n->grab) $rows[] = array_merge($base, ['Payment', 'Grab', $n2($n->grab), '', '', '']);
                     foreach ($n->expenses as $e) $rows[] = array_merge($base, ['Expense', $exp[$e->category]['en'] ?? $e->category, $n2($e->amount), $paid[$e->paid_from]['en'], $e->note, $e->receipt_path ? 'Yes' : ($e->needs_receipt ? 'No' : '—')]);
+                    if ($n->topup) $rows[] = array_merge($base, ['Cash added', 'Added to the till', $n2($n->topup), '', $n->topup_note, '']);
                     if ($n->counted !== null) $rows[] = array_merge($base, ['Cash count', 'Counted', $n2($n->counted), '', $n->note, '']);
                 }
                 return $rows;

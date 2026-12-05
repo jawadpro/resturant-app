@@ -102,6 +102,8 @@ return [
 
     // group: null = running cost (in profit & loss), 'advance' = staff advance (asset), 'capital' = refurbishment.
     'expense_set' => env('BOOKS_EXPENSE_SET', 'standard'),
+    // "Cash added to the till" line on the cash count (on for MFD; set BOOKS_FLOAT_TOPUP=true to turn on elsewhere).
+    'float_topup' => filter_var(env('BOOKS_FLOAT_TOPUP', env('BOOKS_EXPENSE_SET') === 'detailed'), FILTER_VALIDATE_BOOLEAN),
     'expenses' => $expenses,
 
     'paid_from' => [

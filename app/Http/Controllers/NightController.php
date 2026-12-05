@@ -70,7 +70,8 @@ class NightController extends Controller
             'exp.*.paid' => ['required', Rule::in(array_keys(config('books.paid_from')))],
             'exp.*.note' => ['nullable', 'string', 'max:500'],
             'exp.*.auto' => ['nullable', 'boolean'],
-            'qr' => $money, 'card' => $money, 'grab' => $money, 'banked' => $money, 'float' => $money, 'counted' => $money,
+            'qr' => $money, 'card' => $money, 'grab' => $money, 'banked' => $money, 'float' => $money, 'counted' => $money, 'topup' => $money,
+            'topupNote' => ['nullable', 'string', 'max:500'],
             'note' => ['nullable', 'string', 'max:2000'],
         ]);
         $incomeKeys = array_keys(config('books.income'));
@@ -82,6 +83,7 @@ class NightController extends Controller
             $night->fill([
                 'qr' => $data['qr'] ?? null, 'card' => $data['card'] ?? null, 'grab' => $data['grab'] ?? null, 'banked' => $data['banked'] ?? null,
                 'opening_float' => $data['float'] ?? null, 'counted' => $data['counted'] ?? null, 'note' => $data['note'] ?? null,
+                'topup' => $data['topup'] ?? null, 'topup_note' => $data['topupNote'] ?? null,
             ])->save();
 
             $inc = array_intersect_key($data['inc'] ?? [], array_flip($incomeKeys));

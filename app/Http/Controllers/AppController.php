@@ -111,6 +111,7 @@ class AppController extends Controller
             'commRate' => config('books.commission_rate'),
             'drinkPrice' => config('books.drink_price'),
             'receiptFlag' => config('books.receipt_flag_amount'),
+            'topup' => (bool) config('books.float_topup'),
         ];
     }
 }
