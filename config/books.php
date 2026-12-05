@@ -67,6 +67,23 @@ if (env('BOOKS_EXPENSE_SET') === 'detailed') {
     ]);
 }
 
+// BOOKS_COMMISSION_INCOME=true (on for MFD): staff drinks go into Bar sales at their real price and each drink's
+// ฿60 commission is its own income line, "Staff commissions". The Staff commission expense is the same amount.
+// The old "Staff drink sales" line (commission = 37.5% of it) stays for nights entered before the change.
+$income = [
+    'food' => ['en' => 'Food sales', 'th' => 'ยอดขายอาหาร'],
+    'bar' => ['en' => 'Bar sales', 'th' => 'ขายสุรา'],
+    'staff' => ['en' => 'Staff drink sales', 'th' => 'ยอดขายเครื่องดื่มพนักงาน'],
+    'away' => ['en' => 'Staff away fees', 'th' => 'ค่าออกพนักงาน'],
+    'rooms' => ['en' => 'Room rental', 'th' => 'ค่าเช่าห้อง'],
+    'other' => ['en' => 'Other income', 'th' => 'รายได้อื่นๆ'],
+];
+$commIncome = filter_var(env('BOOKS_COMMISSION_INCOME', env('BOOKS_EXPENSE_SET') === 'detailed'), FILTER_VALIDATE_BOOLEAN);
+if ($commIncome) {
+    $income['staff'] = ['en' => 'Staff drink sales (old)', 'th' => $income['staff']['th'], 'legacy' => true];
+    $income = $insertAfter($income, 'bar', ['staffcomm' => ['en' => 'Staff commissions', 'th' => 'ค่าคอมมิชชั่นพนักงาน']]);
+}
+
 // Business rules for the books app. Category keys are stored in the database; change labels freely,
 // but do not rename keys once there is data.
 return [
@@ -85,20 +102,15 @@ return [
     'cutoff_hour' => (int) env('BOOKS_CUTOFF_HOUR', 6),
 
     // Staff drink commission: 37.5% of staff drink sales (฿60 on each ฿160 drink).
-    'commission_rate' => (float) env('BOOKS_COMMISSION_RATE', 0.375),
-    'drink_price' => (int) env('BOOKS_DRINK_PRICE', 160),
+    // With the commission income line: the commission expense equals "Staff commissions" (฿60 a drink).
+    'commission_from' => $commIncome ? 'staffcomm' : 'staff',
+    'commission_rate' => $commIncome ? 1.0 : (float) env('BOOKS_COMMISSION_RATE', 0.375),
+    'drink_price' => $commIncome ? (int) env('BOOKS_COMMISSION_PER_DRINK', 60) : (int) env('BOOKS_DRINK_PRICE', 160),
 
     // An expense at or above this amount without a receipt photo is flagged for the manager.
     'receipt_flag_amount' => 500,
 
-    'income' => [
-        'food' => ['en' => 'Food sales', 'th' => 'ยอดขายอาหาร'],
-        'bar' => ['en' => 'Bar sales', 'th' => 'ขายสุรา'],
-        'staff' => ['en' => 'Staff drink sales', 'th' => 'ยอดขายเครื่องดื่มพนักงาน'],
-        'away' => ['en' => 'Staff away fees', 'th' => 'ค่าออกพนักงาน'],
-        'rooms' => ['en' => 'Room rental', 'th' => 'ค่าเช่าห้อง'],
-        'other' => ['en' => 'Other income', 'th' => 'รายได้อื่นๆ'],
-    ],
+    'income' => $income,
 
     // group: null = running cost (in profit & loss), 'advance' = staff advance (asset), 'capital' = refurbishment.
     'expense_set' => env('BOOKS_EXPENSE_SET', 'standard'),

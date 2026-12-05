@@ -37,6 +37,21 @@ class ExpenseSetTest extends TestCase
         $this->assertSame(['utilities', 'electricity', 'water', 'gas'], array_slice($keys, array_search('utilities', $keys), 4));
     }
 
+    public function test_mfd_has_staff_commissions_income_matching_the_expense(): void
+    {
+        $c = $this->detailed();
+        $this->assertSame(['food', 'bar', 'staffcomm', 'staff', 'away', 'rooms', 'other'], array_keys($c['income']));
+        $this->assertSame('Staff commissions', $c['income']['staffcomm']['en']);
+        $this->assertTrue($c['income']['staff']['legacy']);
+        $this->assertSame('staffcomm', $c['commission_from']);
+        $this->assertSame(1.0, $c['commission_rate']);
+        $this->assertSame(60, $c['drink_price']);
+        // Coqtales (standard) keeps staff drink sales with 37.5% commission.
+        $this->assertSame('staff', config('books.commission_from'));
+        $this->assertArrayNotHasKey('staffcomm', config('books.income'));
+        $this->assertEqualsWithDelta(0.375, config('books.commission_rate'), 1e-9);
+    }
+
     public function test_import_puts_spreadsheet_lines_on_the_detailed_lines(): void
     {
         $this->assertSame('maint', SpreadsheetImport::refine('maint', 'cleaning'), 'standard set keeps the combined line');

@@ -109,6 +109,7 @@ class AppController extends Controller
             'expenses' => $list('expenses'),
             'paid' => config('books.paid_from'),
             'commRate' => config('books.commission_rate'),
+            'commFrom' => config('books.commission_from'),
             'drinkPrice' => config('books.drink_price'),
             'receiptFlag' => config('books.receipt_flag_amount'),
             'topup' => (bool) config('books.float_topup'),

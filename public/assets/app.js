@@ -140,7 +140,7 @@ const ic = (k, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" f
 const pill = st => `<span class="pill p-${st}">${th() ? ST_TH[st] : ST[st]}</span>`;
 const REPORTS = {
   daily: ['Daily summary', 'One row per night: sales, payments, costs, profit and cash count.', 'cal'],
-  sales: ['Sales by category', 'Sales split by food, bar, staff drinks and other income.', 'up'],
+  sales: ['Sales by category', 'Sales split by food, bar, staff commissions and other income.', 'up'],
   expenses: ['Expenses list', 'Every payment: category, amount, how it was paid, note and receipt.', 'rcpt'],
   pl: ['Income & expenditure', 'Every income and cost line by month, with totals, profit and running profit.', 'chart'],
   cash: ['Cash counts', 'Opening float, expected cash, counted cash and any shortfall.', 'cash'],
@@ -411,12 +411,12 @@ function canEdit(d) { if (!d) return false; if (ME.role === 'staff') return d.st
 const mi = (id, v, dis, attrs = '') => `<div class="money"><input type="number" inputmode="decimal" min="0" step="any" id="${id}" value="${v == null || v === '' ? '' : v}" ${dis ? 'disabled' : ''} ${attrs} placeholder="0"></div>`;
 function entryForm(date) {
   const d = NIGHTS[date], ed = canEdit(d), c = dayCalc(d), T = th();
-  const drinks = CFG.drinkPrice ? n0(d.inc.staff) / CFG.drinkPrice : 0;
-  const sales = INC.map(x => `<div class="fl"><label for="inc-${x.k}">${cn(x)}${!T ? `<small>${x.th}</small>` : ''}${x.k === 'staff' ? `<span class="hint" id="drinks">${Number.isInteger(drinks) && drinks > 0 ? `${drinks} ${T ? 'แก้ว' : 'drinks'} × ฿${CFG.drinkPrice}` : ''}</span>` : ''}</label>${mi('inc-' + x.k, d.inc[x.k], !ed, `data-f="inc" data-k="${x.k}"`)}</div>`).join('');
+  const CF = CFG.commFrom || 'staff', drinks = CFG.drinkPrice ? n0(d.inc[CF]) / CFG.drinkPrice : 0;
+  const sales = INC.filter(x => !x.legacy || n0(d.inc[x.k])).map(x => `<div class="fl"><label for="inc-${x.k}">${cn(x)}${!T ? `<small>${x.th}</small>` : ''}${x.k === 'bar' && CF === 'staffcomm' ? `<small>${T ? 'รวมเครื่องดื่มพนักงานตามราคาจริง' : 'Include staff drinks at their price'}</small>` : ''}${x.k === CF ? `<span class="hint" id="drinks">${Number.isInteger(drinks) && drinks > 0 ? `${drinks} ${T ? 'แก้ว' : 'drinks'} × ฿${CFG.drinkPrice}` : ''}</span>` : ''}</label>${mi('inc-' + x.k, d.inc[x.k], !ed, `data-f="inc" data-k="${x.k}"`)}</div>`).join('');
   const cats = EXP.filter(x => !x.legacy || d.exp.some(l => l.cat === x.k));
   const lines = d.exp.map(l => {
     const fl = [];
-    if (l.auto) fl.push(`<span class="pill p-lime">${T ? 'คำนวณอัตโนมัติ' : 'Automatic'}: ${(CFG.commRate * 100).toFixed(1)}% ${T ? 'ของยอดเครื่องดื่มพนักงาน' : 'of staff drinks'}</span>`);
+    if (l.auto) fl.push(`<span class="pill p-lime">${T ? 'คำนวณอัตโนมัติ' : 'Automatic'}${CF === 'staffcomm' && n0(d.inc.staff) ? '' : ': '}${CF === 'staffcomm' && n0(d.inc.staff) ? '' : CF === 'staffcomm' ? (T ? 'เท่ากับค่าคอมมิชชั่นพนักงาน' : 'same as Staff commissions') : `${(CFG.commRate * 100).toFixed(1)}% ${T ? 'ของยอดเครื่องดื่มพนักงาน' : 'of staff drinks'}`}</span>`);
     if (l.paid === 'owner') fl.push(`<span class="pill p-info">${T ? `เพิ่มในยอดที่ค้าง${esc(OWN())}` : `Added to what’s owed to ${esc(OWN())}`}</span>`);
     if (l.receipt === false && n0(l.amt) >= CFG.receiptFlag) fl.push(`<span class="pill p-submitted">${T ? 'ไม่มีใบเสร็จ' : `No receipt for ฿${CFG.receiptFlag}+`}</span>`);
     let rc = '';
@@ -465,7 +465,7 @@ function sumBar(date, actions, showSave) {
 function upd() {
   const d = NIGHTS[UI.date]; if (!d) return; const c = dayCalc(d); const s = (i, v) => { const e = document.getElementById(i); if (e) e.innerHTML = v; };
   s('o-sales', fmt(c.sales)); s('o-cs', fmt(c.cashSales)); s('o-exp', c.expected == null ? '—' : fmt(c.expected)); s('o-var', varPill(c)); const tn = document.getElementById('topupnote-row'); if (tn && n0(d.topup)) tn.hidden = false; s('b-s', fmt(c.sales)); s('b-e', fmt(c.pl)); s('b-n', fmt(c.net));
-  const dr = CFG.drinkPrice ? n0(d.inc.staff) / CFG.drinkPrice : 0; s('drinks', Number.isInteger(dr) && dr > 0 ? `${dr} ${th() ? 'แก้ว' : 'drinks'} × ฿${CFG.drinkPrice}` : '');
+  const dr = CFG.drinkPrice ? n0(d.inc[CFG.commFrom || 'staff']) / CFG.drinkPrice : 0; s('drinks', Number.isInteger(dr) && dr > 0 ? `${dr} ${th() ? 'แก้ว' : 'drinks'} × ฿${CFG.drinkPrice}` : '');
 }
 
 function vNight() {
@@ -887,7 +887,7 @@ document.addEventListener('input', e => {
   const el = e.target, d = NIGHTS[UI.date];
   if (el.dataset.f && d && canEdit(d)) {
     const f = el.dataset.f, val = el.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value;
-    if (f === 'inc') { d.inc[el.dataset.k] = val; if (el.dataset.k === 'staff') { const al = d.exp.find(l => l.auto); if (al) { al.amt = Math.round(n0(val) * CFG.commRate); const ai = document.getElementById('amt-' + al.id); if (ai) ai.value = al.amt || ''; } } }
+    if (f === 'inc') { d.inc[el.dataset.k] = val; if (el.dataset.k === (CFG.commFrom || 'staff')) { const al = d.exp.find(l => l.auto); if (al) { al.amt = Math.round(n0(val) * CFG.commRate); const ai = document.getElementById('amt-' + al.id); if (ai) ai.value = al.amt || ''; } } }
     else d[f] = val;
     upd(); queueSave(); return;
   }
