@@ -39,20 +39,22 @@ $expenses = [
 
 // BOOKS_EXPENSE_SET=detailed (set in a bar's .env) splits some combined lines and adds a few more.
 // The old combined lines stay for past nights ('legacy': hidden when entering new nights).
+// Both bars: Repairs and Cleaning are separate lines. The old combined line stays for past nights.
+$expenses['maint'] = ['en' => $expenses['maint']['en'].' (old)', 'th' => $expenses['maint']['th'], 'legacy' => true];
+$expenses = $insertAfter($expenses, 'maint', [
+    'repairs' => ['en' => 'Repairs', 'th' => 'ค่าซ่อมบำรุง'],
+    'cleaning' => ['en' => 'Cleaning', 'th' => 'ค่าทำความสะอาด'],
+]);
+
 if (env('BOOKS_EXPENSE_SET') === 'detailed') {
     $old = fn (string $k) => ['en' => $expenses[$k]['en'].' (old)', 'th' => $expenses[$k]['th'], 'legacy' => true];
     $expenses['utilities'] = $old('utilities');
-    $expenses['maint'] = $old('maint');
     $expenses['office'] = $old('office');
     $expenses['discounts'] = ['en' => 'Diners discounts', 'th' => 'ส่วนลดลูกค้า'];
     $expenses = $insertAfter($expenses, 'utilities', [
         'electricity' => ['en' => 'Electricity', 'th' => 'ค่าไฟ'],
         'water' => ['en' => 'Water', 'th' => 'ค่าน้ำ'],
         'gas' => ['en' => 'Gas', 'th' => 'ค่าแก๊ส'],
-    ]);
-    $expenses = $insertAfter($expenses, 'maint', [
-        'repairs' => ['en' => 'Repairs', 'th' => 'ค่าซ่อมบำรุง'],
-        'cleaning' => ['en' => 'Cleaning', 'th' => 'ค่าทำความสะอาด'],
     ]);
     $expenses = $insertAfter($expenses, 'discounts', [
         'grabdisc' => ['en' => 'Grab discounts', 'th' => 'ส่วนลด Grab'],

@@ -22,7 +22,10 @@ class ExpenseSetTest extends TestCase
         $this->assertSame('Electricity & water', $e['utilities']['en']);
         $this->assertSame('Discounts', $e['discounts']['en']);
         $this->assertArrayNotHasKey('gas', $e);
-        $this->assertArrayNotHasKey('legacy', $e['maint']);
+        // Repairs and Cleaning are split on every bar (Ron asked for it on Coqtales too).
+        $this->assertTrue($e['maint']['legacy']);
+        $this->assertSame('Repairs', $e['repairs']['en']);
+        $this->assertSame('Cleaning', $e['cleaning']['en']);
     }
 
     public function test_detailed_set_splits_lines_and_keeps_old_ones_for_past_nights(): void
@@ -54,7 +57,7 @@ class ExpenseSetTest extends TestCase
 
     public function test_import_puts_spreadsheet_lines_on_the_detailed_lines(): void
     {
-        $this->assertSame('maint', SpreadsheetImport::refine('maint', 'cleaning'), 'standard set keeps the combined line');
+        $this->assertSame('cleaning', SpreadsheetImport::refine('maint', 'cleaning'), 'cleaning has its own line on every bar');
         config(['books.expenses' => $this->detailed()['expenses']]);
         $this->assertSame('water', SpreadsheetImport::refine('utilities', 'water'));
         $this->assertSame('electricity', SpreadsheetImport::refine('utilities', 'electricity'));
