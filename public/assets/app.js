@@ -413,7 +413,9 @@ function entryForm(date) {
   const d = NIGHTS[date], ed = canEdit(d), c = dayCalc(d), T = th();
   const CF = CFG.commFrom || 'staff', drinks = CFG.drinkPrice ? n0(d.inc[CF]) / CFG.drinkPrice : 0;
   const sales = INC.filter(x => !x.legacy || n0(d.inc[x.k])).map(x => `<div class="fl"><label for="inc-${x.k}">${cn(x)}${!T ? `<small>${x.th}</small>` : ''}${x.k === 'bar' && CF === 'staffcomm' ? `<small>${T ? 'รวมเครื่องดื่มพนักงานตามราคาจริง' : 'Include staff drinks at their price'}</small>` : ''}${x.k === CF ? `<span class="hint" id="drinks">${Number.isInteger(drinks) && drinks > 0 ? `${drinks} ${T ? 'แก้ว' : 'drinks'} × ฿${CFG.drinkPrice}` : ''}</span>` : ''}</label>${mi('inc-' + x.k, d.inc[x.k], !ed, `data-f="inc" data-k="${x.k}"`)}</div>`).join('');
-  const cats = EXP.filter(x => !x.legacy || d.exp.some(l => l.cat === x.k));
+  // A to Z so lines are easy to find; "Other costs" stays last.
+  const cats = EXP.filter(x => !x.legacy || d.exp.some(l => l.cat === x.k))
+    .sort((a, b) => (a.k === 'othercost') - (b.k === 'othercost') || cn(a).localeCompare(cn(b)));
   const lines = d.exp.map(l => {
     const fl = [];
     if (l.auto) fl.push(`<span class="pill p-lime">${T ? 'คำนวณอัตโนมัติ' : 'Automatic'}${CF === 'staffcomm' && n0(d.inc.staff) ? '' : ': '}${CF === 'staffcomm' && n0(d.inc.staff) ? '' : CF === 'staffcomm' ? (T ? 'เท่ากับค่าคอมมิชชั่นพนักงาน' : 'same as Staff commissions') : `${(CFG.commRate * 100).toFixed(1)}% ${T ? 'ของยอดเครื่องดื่มพนักงาน' : 'of staff drinks'}`}</span>`);
