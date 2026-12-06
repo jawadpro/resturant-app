@@ -142,6 +142,7 @@ const REPORTS = {
   daily: ['Daily summary', 'One row per night: sales, payments, costs, profit and cash count.', 'cal'],
   sales: ['Sales by category', 'Sales split by food, bar, staff commissions and other income.', 'up'],
   expenses: ['Expenses list', 'Every payment: category, amount, how it was paid, note and receipt.', 'rcpt'],
+  payments: ['Payments collected', 'Totals taken by QR / PromptPay, card, Grab and cash for any dates, with each night listed.', 'wallet'],
   pl: ['Income & expenditure', 'Every income and cost line by month, with totals, profit and running profit.', 'chart'],
   cash: ['Cash counts', 'Opening float, expected cash, counted cash and any shortfall.', 'cash'],
   payroll: ['Payroll', 'The current pay period: gross, deductions and net pay per person.', 'team'],
@@ -248,6 +249,7 @@ function vDash() {
       <div class="quick" style="grid-template-columns:repeat(${quick.length},1fr)">${quick.map(([v, l, i]) => `<button data-act="${v === 'adduser' ? 'adduser' : 'go'}" data-v="${v}"><span class="ic">${ic(i, 18)}</span>${l}</button>`).join('')}</div>
       <section class="card"><div class="card-h"><h2>Needs attention</h2></div><div class="attn">${attn.join('')}</div></section>
       <section class="card"><div class="card-h"><h2>Owed to ${esc(OWN())}</h2><span class="pill p-info">Bills ${esc(OWN())} paid</span></div><div style="font-size:24px;font-weight:700" class="tn">${fmt(owed)}</div><p class="muted small" style="margin:4px 0 0">Expenses marked as “Paid by ${esc(OWN())}”.</p></section>
+      ${ME.role === 'owner' ? (() => { const f = ym + '-01', nx = dO(f); nx.setUTCMonth(nx.getUTCMonth() + 1); const to = part ? TODAY : addD(dS(nx), -1); const t = payTotals(f, to); return `<section class="card"><div class="card-h"><div><h2>Payments collected</h2><div class="muted small">${monL(ym)}${part ? ' so far' : ''}</div></div><button class="btn sm" data-act="paysum" data-f="${f}" data-t="${to}">Details</button></div>${payTiles(t, true)}</section>`; })() : ''}
     </div>
     <div class="col">
       <div class="kpis">
@@ -665,6 +667,19 @@ function printSlips(rows, P) {
 const payTimers = {};
 
 /* ---------- reports ---------- */
+/* Money collected each way over some dates (approved nights and nights waiting for approval, like the reports). */
+function payTotals(from, to) {
+  const t = { qr: 0, card: 0, grab: 0, cash: 0, sales: 0, nights: 0 };
+  for (const [k, d] of Object.entries(NIGHTS)) {
+    if (k < from || k > to || !['approved', 'submitted'].includes(d.status)) continue;
+    const c = dayCalc(d); t.qr += n0(d.qr); t.card += n0(d.card); t.grab += n0(d.grab); t.cash += c.cashSales; t.sales += c.sales; t.nights++;
+  }
+  return t;
+}
+function payTiles(t, two) {
+  const it = [['QR / PromptPay', t.qr], ['Card', t.card], ['Grab', t.grab], ['Cash', t.cash]];
+  return `<div class="paytiles${two ? ' two' : ''}">${it.map(([l, v]) => `<div><span>${l}</span><b class="tn">${fmt(v)}</b><i>${t.sales ? Math.round(v / t.sales * 100) : 0}%</i></div>`).join('')}</div>`;
+}
 function vReports() {
   const R = UI.rep, rep = REPORTS[R.type];
   const lastM = (() => { const d = dO(TODAY.slice(0, 8) + '01'); d.setUTCDate(0); return [dS(d).slice(0, 8) + '01', dS(d)]; })();
@@ -677,6 +692,7 @@ function vReports() {
     <section class="card"><div class="card-h"><div><h2>${rep[0]}</h2><div class="muted small">${R.type === 'payroll' ? (PAY ? PAY.period : '') : `${shortD(R.from)} ${R.from.slice(0, 4)} to ${shortD(R.to)} ${R.to.slice(0, 4)}`}${P ? ` · ${P.count} rows` : ''}</div></div><div class="row" style="gap:8px"><a class="btn pri" href="${href.replace('.csv?', '.xlsx?')}" download>${ic('dl', 17)} Download Excel</a><a class="btn" href="${href}" download>CSV</a></div></div>
       ${R.type === 'payroll' ? '' : `<div class="range" style="margin-bottom:14px"><label class="f" for="rf">From<input type="date" id="rf" value="${R.from}" max="${TODAY}" data-rep="from"></label><label class="f" for="rt">To<input type="date" id="rt" value="${R.to}" max="${TODAY}" data-rep="to"></label>
         <div class="chips">${quick.map(([l, f, t]) => `<button data-act="repq" data-f="${f}" data-t="${t}" aria-pressed="${R.from === f && R.to === t}">${l}</button>`).join('')}</div></div>`}
+      ${R.type === 'payments' ? (() => { const t = payTotals(R.from, R.to); return `${payTiles(t)}<p class="muted small" style="margin:0 0 12px">${fmt(t.sales)} total sales over ${t.nights} night${t.nights === 1 ? '' : 's'} · approved nights and nights waiting for approval</p>`; })() : ''}
       ${table}</section>`;
   body += `<p class="muted small" style="margin:4px 0 0">Got an updated Excel workbook? <button class="lnk" style="color:var(--s1)" data-act="go" data-v="import">Import a spreadsheet</button></p>`;
   return ['Reports', 'Pick a report and dates, then download it as a formatted Excel file or a plain CSV for the accountant.', body];
@@ -871,6 +887,7 @@ document.addEventListener('click', e => {
     case 'slipshare': { const P = PV(); return slipShare(P.rows.find(r => String(r.id) === b.dataset.id), P); }
     case 'paycur': UI.payView = null; break;
     case 'reptype': UI.rep.type = v; UI.preview = null; break;
+    case 'paysum': UI.rep = { type: 'payments', from: b.dataset.f, to: b.dataset.t }; UI.preview = null; UI.view = 'reports'; window.scrollTo(0, 0); break;
     case 'repq': UI.rep.from = b.dataset.f; UI.rep.to = b.dataset.t; UI.preview = null; break;
     case 'impfilter': UI.imp.filter = v; break;
     case 'impapply': { const S = UI.imp, n = S.sel.size; const rep = S.res.rows.filter(r => r.action === 'conflict' && S.sel.has(r.date)).length;

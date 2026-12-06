@@ -340,3 +340,12 @@ table.pay td.pact .btn{margin-right:6px}
 .ie-t tr.prof td.tot{background:#D7EEBB}
 .lnk{border:0;background:none;font:inherit;font-weight:700;color:var(--muted);cursor:pointer;padding:0} .lnk:hover{color:var(--brand);text-decoration:underline}
 .lg{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 5px 0 12px;vertical-align:-1px} .lg-bar{background:var(--s2)} .lg-line{height:3px;border-radius:2px;background:var(--s1);vertical-align:2px}
+
+/* payments collected tiles */
+.paytiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 10px}
+.paytiles div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--sunk)}
+.paytiles span{font-size:12px;color:var(--muted)}
+.paytiles b{font-size:17px}
+.paytiles i{font-style:normal;font-size:11px;color:var(--muted)}
+.paytiles.two{grid-template-columns:repeat(2,1fr);margin:0}
+@media (max-width:560px){.paytiles{grid-template-columns:repeat(2,1fr)}}

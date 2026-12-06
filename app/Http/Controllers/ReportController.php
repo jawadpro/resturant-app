@@ -13,7 +13,7 @@ use Illuminate\Http\Request;
 class ReportController extends Controller
 {
     public const TYPES = [
-        'daily' => 'Daily summary', 'sales' => 'Sales by category', 'expenses' => 'Expenses list',
+        'daily' => 'Daily summary', 'sales' => 'Sales by category', 'expenses' => 'Expenses list', 'payments' => 'Payments collected',
         'pl' => 'Income and expenditure', 'cash' => 'Cash counts', 'payroll' => 'Payroll', 'all' => 'Everything',
     ];
     private const STATUS = ['draft' => 'Being filled in', 'submitted' => 'Waiting for approval', 'approved' => 'Approved', 'closed' => 'Closed'];
@@ -173,6 +173,15 @@ class ReportController extends Controller
                 $rows[] = [];
                 $rows[] = $row('Refurbishment (not a running cost)', fn ($m) => $A[$m]['capex']);
                 return $rows;
+
+            case 'payments':
+                // How each night's sales were paid: Grab, card, QR / PromptPay, and the rest in cash.
+                $rows = [['Date', 'Day', 'Status', 'QR / PromptPay', 'Card', 'Grab', 'Cash', 'Total sales']];
+                foreach (Books::nights($from, $to) as $n) {
+                    $c = Books::calc($n);
+                    $rows[] = [$n->dateString(), $dow($n->date), self::STATUS[$n->status], $n2($n->qr), $n2($n->card), $n2($n->grab), $n2($c['cashSales']), $n2($c['sales'])];
+                }
+                return $total($rows, [3, 4, 5, 6, 7]);
 
             case 'cash':
                 $tu = (bool) config('books.float_topup');
