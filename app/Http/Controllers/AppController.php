@@ -39,8 +39,8 @@ class AppController extends Controller
             'config' => $this->publicConfig(),
             'nights' => $nights->isEmpty() ? new \stdClass() : $nights,
             'firstDate' => Night::min('date'),
-            // Tonight's opening float starts from the last cash count.
-            'lastCount' => ($c = Night::whereDate('date', '<', $today)->whereNotNull('counted')->orderByDesc('date')->value('counted')) === null ? null : (float) $c,
+            // Tonight's opening float carries over from the last night: its cash count, or what should have been in the till if it wasn't counted.
+            'lastCount' => self::lastClose($today),
         ];
         if ($user->canManage()) {
             $out['activity'] = Activity::latest('id')->limit(30)->get()->map->toApp()->values();
@@ -53,6 +53,18 @@ class AppController extends Controller
             $out['users'] = User::orderByRaw("CASE role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END")->orderBy('name')->get()->map->toPublic()->values();
         }
         return response()->json($out);
+    }
+
+    /** Cash in the till at the end of the last night before $date: counted, else what should have been there. */
+    public static function lastClose(string $date): ?float
+    {
+        $n = Night::with(['sales', 'expenses'])->whereDate('date', '<', $date)
+            ->where(fn ($q) => $q->whereNotNull('counted')->orWhereNotNull('opening_float'))
+            ->orderByDesc('date')->first();
+        if (! $n) return null;
+        if ($n->counted !== null) return (float) $n->counted;
+        $e = Books::calc($n)['expected'];
+        return $e === null ? null : round($e, 2);
     }
 
     /** Database changes shipped with the code but not yet applied. */

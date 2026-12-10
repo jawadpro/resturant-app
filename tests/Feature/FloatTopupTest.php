@@ -38,4 +38,21 @@ class FloatTopupTest extends TestCase
         $this->assertStringContainsString('Cash added', $cash);
         $this->assertStringContainsString('Ron, short on 3 Dec', $cash);
     }
+
+    public function test_opening_float_carries_over_from_last_night(): void
+    {
+        Setting::put('installed', '1');
+        $owner = User::create(['name' => 'Ron', 'username' => 'ron', 'role' => 'owner', 'password' => 'secret-pass-1', 'active' => true]);
+        $today = Books::today();
+        $y = \Carbon\Carbon::parse($today)->subDay()->toDateString();
+        // Ron's example: float 20,000, sales 30,000 (Grab 5,600, card 2,600, QR 1,500), 6,300 paid out in cash.
+        $this->actingAs($owner)->putJson("/api/nights/{$y}", ['inc' => ['food' => 30000], 'grab' => 5600, 'card' => 2600, 'qr' => 1500, 'float' => 20000,
+            'exp' => [['id' => 'x1', 'cat' => 'ice', 'amt' => 6300, 'paid' => 'till']]])->assertOk();
+        // Not counted: tonight starts from what should have been in the till, 20,000 + 20,300 - 6,300.
+        $this->actingAs($owner)->getJson('/api/bootstrap')->assertJsonPath('lastCount', 34000);
+        // Counted: tonight starts from the count.
+        $this->actingAs($owner)->putJson("/api/nights/{$y}", ['inc' => ['food' => 30000], 'grab' => 5600, 'card' => 2600, 'qr' => 1500, 'float' => 20000, 'counted' => 33950,
+            'exp' => [['id' => 'x1', 'cat' => 'ice', 'amt' => 6300, 'paid' => 'till']]])->assertOk();
+        $this->actingAs($owner)->getJson('/api/bootstrap')->assertJsonPath('lastCount', 33950);
+    }
 }

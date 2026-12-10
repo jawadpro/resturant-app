@@ -349,3 +349,7 @@ table.pay td.pact .btn{margin-right:6px}
 .paytiles i{font-style:normal;font-size:11px;color:var(--muted)}
 .paytiles.two{grid-template-columns:repeat(2,1fr);margin:0}
 @media (max-width:560px){.paytiles{grid-template-columns:repeat(2,1fr)}}
+
+/* working lines in the cash steps */
+.calc.sub{color:var(--muted);font-size:13.5px;padding-top:6px;padding-bottom:6px}
+.calc.sub .v{font-weight:600;color:var(--ink)}

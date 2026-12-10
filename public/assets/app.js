@@ -440,14 +440,18 @@ function entryForm(date) {
       <section class="card">${H(1, T ? 'ยอดขาย' : 'Sales', T ? 'ใส่ยอดรวมคืนนี้ของแต่ละประเภท' : 'Tonight’s total for each kind of sale.', `<b class="tn" id="o-sales">${fmt(c.sales)}</b>`)}${sales}</section>
       <div style="display:flex;flex-direction:column;gap:18px">
       <section class="card">${H(2, T ? 'ลูกค้าจ่ายด้วย' : 'How customers paid', T ? 'ใส่เฉพาะ QR บัตร และ Grab ระบบคิดเงินสดให้' : 'Only QR, card and Grab. Cash is worked out for you.')}
+        <div class="calc sub"><span>${T ? 'ยอดขายรวม' : 'Total sales'}</span><b class="v" id="o-ts">${fmt(c.sales)}</b></div>
         <div class="fl"><label for="f-qr">QR / PromptPay</label>${mi('f-qr', d.qr, !ed, 'data-f="qr"')}</div>
         <div class="fl"><label for="f-card">${T ? 'บัตรเครดิต' : 'Card'}</label>${mi('f-card', d.card, !ed, 'data-f="card"')}</div>
         <div class="fl"><label for="f-grab">Grab<small>${T ? 'ยอดที่ Grab จ่ายให้ร้าน' : 'Orders paid through the Grab app'}</small></label>${mi('f-grab', d.grab, !ed, 'data-f="grab"')}</div>
-        <div class="calc"><span>${T ? 'ขายเงินสด' : 'Cash sales'}</span><b class="v" id="o-cs">${fmt(c.cashSales)}</b></div></section>
+        <div class="calc sub"><span>${T ? 'รวมที่ไม่ใช่เงินสด' : 'Total non-cash (QR + card + Grab)'}</span><b class="v" id="o-nc">− ${fmt(c.sales - c.cashSales)}</b></div>
+        <div class="calc"><span>${T ? 'ขายเงินสด' : 'Cash sales'}<small class="muted xs" style="display:block;font-weight:400">${T ? 'ยอดขายรวม ลบ ที่ไม่ใช่เงินสด' : 'Total sales minus non-cash'}</small></span><b class="v" id="o-cs">${fmt(c.cashSales)}</b></div></section>
       <section class="card">${H(4, T ? 'นับเงินสด' : 'Count the cash', T ? 'นับเงินในลิ้นชักตอนปิดร้าน' : 'Count the drawer at closing. The app tells you if it’s short or over.')}
-        <div class="fl"><label for="f-float">${T ? 'เงินทอนตั้งต้น' : 'Opening float'}<small>${T ? 'เงินทอนตอนเปิดร้าน' : 'Change in the till when you opened'}</small></label>${mi('f-float', d.float, !ed, 'data-f="float"')}</div>
-        <div class="fl"><label for="f-banked">${T ? 'นำฝากธนาคาร' : 'Taken to the bank'}</label>${mi('f-banked', d.banked, !ed, 'data-f="banked"')}</div>
-        ${CFG.topup ? `<div class="fl"><label for="f-topup">${T ? 'เงินที่เติมเข้าลิ้นชัก' : 'Cash added to the till'}<small>${T ? 'เช่น เจ้าของเติมเงินเพราะเงินขาด ไม่นับเป็นยอดขาย' : 'e.g. the owner topping up a shortage. Not counted as sales.'}</small></label>${mi('f-topup', d.topup, !ed, 'data-f="topup"')}</div>
+        <div class="fl"><label for="f-float">${T ? 'เงินทอนตั้งต้น' : 'Opening float'}<small>${T ? 'เงินในลิ้นชักตอนเปิดร้าน ยกมาจากคืนก่อนอัตโนมัติ' : 'Cash in the till when you opened. Carried over from the last night automatically.'}</small></label>${mi('f-float', d.float, !ed, 'data-f="float"')}</div>
+        <div class="calc sub"><span>${T ? 'บวก ขายเงินสด (ขั้น 2)' : 'Plus cash sales (step 2)'}</span><b class="v" id="o-cs4">+ ${fmt(c.cashSales)}</b></div>
+        <div class="calc sub"><span>${T ? 'ลบ เงินที่จ่ายออกจากลิ้นชัก (ขั้น 3)' : 'Minus cash paid out from the till (step 3)'}</span><b class="v" id="o-till">− ${fmt(c.till)}</b></div>
+        <div class="fl"><label for="f-banked">${T ? 'ลบ นำฝากธนาคาร' : 'Minus taken to the bank'}</label>${mi('f-banked', d.banked, !ed, 'data-f="banked"')}</div>
+        ${CFG.topup ? `<div class="fl"><label for="f-topup">${T ? 'บวก เงินที่เติมเข้าลิ้นชัก' : 'Plus cash added to the till'}<small>${T ? 'เช่น เจ้าของเติมเงินเพราะเงินขาด ไม่นับเป็นยอดขาย' : 'e.g. the owner topping up a shortage. Not counted as sales.'}</small></label>${mi('f-topup', d.topup, !ed, 'data-f="topup"')}</div>
         <div class="fl fl-note" id="topupnote-row" ${n0(d.topup) || d.topupNote ? '' : 'hidden'}><input type="text" id="f-topupnote" maxlength="500" data-f="topupNote" value="${esc(d.topupNote)}" placeholder="${T ? 'ใครเติม และทำไม' : 'Who added it and why? (e.g. Ron, short on 3 Dec)'}" ${!ed ? 'disabled' : ''} aria-label="Reason for adding cash"></div>` : ''}
         <div class="calc tot"><span>${T ? 'เงินสดที่ควรมี' : 'Should be in the till'}</span><b class="v" id="o-exp">${c.expected == null ? '—' : fmt(c.expected)}</b></div>
         <div class="fl"><label for="f-counted">${T ? 'เงินสดที่นับได้' : 'Cash counted'}</label>${mi('f-counted', d.counted, !ed, 'data-f="counted"')}</div>
@@ -469,7 +473,7 @@ function sumBar(date, actions, showSave) {
 }
 function upd() {
   const d = NIGHTS[UI.date]; if (!d) return; const c = dayCalc(d); const s = (i, v) => { const e = document.getElementById(i); if (e) e.innerHTML = v; };
-  s('o-sales', fmt(c.sales)); s('o-cs', fmt(c.cashSales)); s('o-exp', c.expected == null ? '—' : fmt(c.expected)); s('o-var', varPill(c)); const tn = document.getElementById('topupnote-row'); if (tn && n0(d.topup)) tn.hidden = false; s('b-s', fmt(c.sales)); s('b-e', fmt(c.pl)); s('b-n', fmt(c.net));
+  s('o-sales', fmt(c.sales)); s('o-cs', fmt(c.cashSales)); s('o-ts', fmt(c.sales)); s('o-nc', '− ' + fmt(c.sales - c.cashSales)); s('o-cs4', '+ ' + fmt(c.cashSales)); s('o-till', '− ' + fmt(c.till)); s('o-exp', c.expected == null ? '—' : fmt(c.expected)); s('o-var', varPill(c)); const tn = document.getElementById('topupnote-row'); if (tn && n0(d.topup)) tn.hidden = false; s('b-s', fmt(c.sales)); s('b-e', fmt(c.pl)); s('b-n', fmt(c.net));
   const dr = CFG.drinkPrice ? n0(d.inc[CFG.commFrom || 'staff']) / CFG.drinkPrice : 0; s('drinks', Number.isInteger(dr) && dr > 0 ? `${dr} ${th() ? 'แก้ว' : 'drinks'} × ฿${CFG.drinkPrice}` : '');
 }
 
