@@ -59,10 +59,11 @@ class AppController extends Controller
     public static function lastClose(string $date): ?float
     {
         $n = Night::with(['sales', 'expenses'])->whereDate('date', '<', $date)
-            ->where(fn ($q) => $q->whereNotNull('counted')->orWhereNotNull('opening_float'))
+            ->where(fn ($q) => config('books.cash_working') ? $q->whereNotNull('counted')->orWhereNotNull('opening_float') : $q->whereNotNull('counted'))
             ->orderByDesc('date')->first();
         if (! $n) return null;
         if ($n->counted !== null) return (float) $n->counted;
+        if (! config('books.cash_working')) return null;
         $e = Books::calc($n)['expected'];
         return $e === null ? null : round($e, 2);
     }
@@ -125,6 +126,7 @@ class AppController extends Controller
             'drinkPrice' => config('books.drink_price'),
             'receiptFlag' => config('books.receipt_flag_amount'),
             'topup' => (bool) config('books.float_topup'),
+            'cashWorking' => (bool) config('books.cash_working'),
         ];
     }
 }

@@ -42,6 +42,7 @@ class FloatTopupTest extends TestCase
     public function test_opening_float_carries_over_from_last_night(): void
     {
         Setting::put('installed', '1');
+        config(['books.cash_working' => true]);
         $owner = User::create(['name' => 'Ron', 'username' => 'ron', 'role' => 'owner', 'password' => 'secret-pass-1', 'active' => true]);
         $today = Books::today();
         $y = \Carbon\Carbon::parse($today)->subDay()->toDateString();
@@ -50,6 +51,10 @@ class FloatTopupTest extends TestCase
             'exp' => [['id' => 'x1', 'cat' => 'ice', 'amt' => 6300, 'paid' => 'till']]])->assertOk();
         // Not counted: tonight starts from what should have been in the till, 20,000 + 20,300 - 6,300.
         $this->actingAs($owner)->getJson('/api/bootstrap')->assertJsonPath('lastCount', 34000);
+        // Coqtales (setting off) keeps the old rule: only a cash count carries over.
+        config(['books.cash_working' => false]);
+        $this->actingAs($owner)->getJson('/api/bootstrap')->assertJsonPath('lastCount', null)->assertJsonPath('config.cashWorking', false);
+        config(['books.cash_working' => true]);
         // Counted: tonight starts from the count.
         $this->actingAs($owner)->putJson("/api/nights/{$y}", ['inc' => ['food' => 30000], 'grab' => 5600, 'card' => 2600, 'qr' => 1500, 'float' => 20000, 'counted' => 33950,
             'exp' => [['id' => 'x1', 'cat' => 'ice', 'amt' => 6300, 'paid' => 'till']]])->assertOk();
