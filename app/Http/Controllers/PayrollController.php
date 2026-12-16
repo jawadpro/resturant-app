@@ -80,10 +80,10 @@ class PayrollController extends Controller
         $p = $this->draft();
         abort_unless($line->payroll_period_id === $p->id, 404);
         $data = $request->validate([
-            'field' => ['required', Rule::in(['abs', 'fine', 'adv', 'rent', 'elec', 'm'])],
+            'field' => ['required', Rule::in(['abs', 'fine', 'bonus', 'adv', 'rent', 'elec', 'm'])],
             'value' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
         ]);
-        $map = ['abs' => 'absent_days', 'fine' => 'late_fine', 'adv' => 'advance', 'rent' => 'rent', 'elec' => 'electricity', 'm' => 'monthly'];
+        $map = ['abs' => 'absent_days', 'fine' => 'late_fine', 'bonus' => 'bonus', 'adv' => 'advance', 'rent' => 'rent', 'elec' => 'electricity', 'm' => 'monthly'];
         $line->{$map[$data['field']]} = $data['value'] ?? 0;
         $line->save();
         if ($data['field'] === 'm' && $line->staff_id) Staff::whereKey($line->staff_id)->update(['monthly' => $line->monthly]);

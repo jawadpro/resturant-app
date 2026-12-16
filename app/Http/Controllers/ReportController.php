@@ -196,12 +196,12 @@ class ReportController extends Controller
 
             case 'payroll':
                 $p = PayrollPeriod::with('lines')->latest('start_date')->first();
-                $rows = [['Period', 'Name', 'Position', 'Monthly salary', 'Half-month', 'Absent days', 'Absence deduction', 'Late fine', 'Gross', 'Rent', 'Electricity', 'Advance repaid', 'Net pay', 'Carried to next pay']];
+                $rows = [['Period', 'Name', 'Position', 'Monthly salary', 'Half-month', 'Absent days', 'Absence deduction', 'Late fine', 'Bonus or other payments', 'Gross', 'Rent', 'Electricity', 'Advance repaid', 'Net pay', 'Carried to next pay']];
                 if ($p) foreach ($p->lines as $l) {
                     $r = $l->toApp(); $x = Books::pay($r);
-                    $rows[] = [$p->label(), $l->name, $l->position, $n2($l->monthly), $n2($x['half']), $l->absent_days, $n2($x['absDed']), $n2($l->late_fine), $n2($x['gross']), $n2($x['rent']), $n2($x['elec']), $n2($x['adv']), $n2(round($x['pay'])), $n2($x['carry'])];
+                    $rows[] = [$p->label(), $l->name, $l->position, $n2($l->monthly), $n2($x['half']), $l->absent_days, $n2($x['absDed']), $n2($l->late_fine), $n2($l->bonus), $n2($x['gross']), $n2($x['rent']), $n2($x['elec']), $n2($x['adv']), $n2(round($x['pay'])), $n2($x['carry'])];
                 }
-                return $total($rows, [3, 4, 6, 7, 8, 9, 10, 11, 12, 13]);
+                return $total($rows, [3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
 
             case 'all':
                 $rows = [['Date', 'Status', 'Entered by', 'Approved by', 'Type', 'Category', 'Amount (THB)', 'Paid from', 'Note', 'Receipt']];

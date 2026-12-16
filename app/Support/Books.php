@@ -83,7 +83,7 @@ class Books
     {
         return static::$payCosts ??= PayrollPeriod::with('lines')->where('status', 'approved')->orderBy('end_date')->get()
             ->map(fn (PayrollPeriod $p) => ['end' => $p->end_date->format('Y-m-d'), 'cost' => round($p->lines->sum(fn ($l) => static::pay([
-                'm' => (float) $l->monthly, 'abs' => (float) $l->absent_days, 'fine' => (float) $l->late_fine, 'rent' => 0.0, 'elec' => 0.0, 'adv' => 0.0,
+                'm' => (float) $l->monthly, 'abs' => (float) $l->absent_days, 'fine' => (float) $l->late_fine, 'bonus' => (float) $l->bonus, 'rent' => 0.0, 'elec' => 0.0, 'adv' => 0.0,
             ])['gross']), 2)])->values()->all();
     }
 
@@ -96,7 +96,8 @@ class Books
     public static function pay(array $r): array
     {
         $half = $r['m'] / 2; $daily = $r['m'] * 12 / 365;
-        $gross = max(0, $half - $r['abs'] * $daily - $r['fine']);
+        // Bonus or other payments are added on top, after days off and fines.
+        $gross = max(0, $half - $r['abs'] * $daily - $r['fine']) + ($r['bonus'] ?? 0);
         $left = $gross;
         $rent = min($r['rent'], $left); $left -= $rent;
         $elec = min($r['elec'], $left); $left -= $elec;

@@ -90,15 +90,15 @@ class NightPaymentsTest extends TestCase
     public function test_owner_applies_pending_database_update(): void
     {
         $owner = $this->user('owner', 'ron');
-        // Simulate the live site: new code uploaded, newest column (cash added) not yet added.
+        // Simulate the live site: new code uploaded, newest column (payroll bonus) not yet added.
         $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
-        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('nights', 'topup'));
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('payroll_lines', 'bonus'));
 
         $this->actingAs($owner)->getJson('/api/bootstrap')->assertOk()->assertJsonPath('pendingUpdates', 1);
         $this->actingAs($this->user('manager', 'q'))->postJson('/api/system/update')->assertForbidden();
         $this->actingAs($owner)->postJson('/api/system/update')->assertOk()->assertJsonPath('applied', 1);
 
-        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('nights', 'topup'));
+        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('payroll_lines', 'bonus'));
         $this->actingAs($owner)->getJson('/api/bootstrap')->assertJsonPath('pendingUpdates', 0);
     }
 

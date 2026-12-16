@@ -40,6 +40,17 @@ class ExpenseSetTest extends TestCase
         $this->assertSame(['utilities', 'electricity', 'water', 'gas'], array_slice($keys, array_search('utilities', $keys), 4));
     }
 
+    public function test_mfd_has_a_paid_by_option_for_each_owner(): void
+    {
+        $c = $this->detailed();
+        $this->assertSame(['till', 'bank', 'owner', 'owner_ron', 'owner_lonnie'], array_keys($c['paid_from']));
+        $this->assertSame('Paid by Ron', $c['paid_from']['owner_ron']['en']);
+        $this->assertSame('Lonnie', $c['paid_from']['owner_lonnie']['who']);
+        $this->assertTrue($c['paid_from']['owner']['legacy']);
+        // Coqtales keeps the single owner option.
+        $this->assertSame(['till', 'bank', 'owner'], array_keys(config('books.paid_from')));
+    }
+
     public function test_mfd_has_staff_commissions_income_matching_the_expense(): void
     {
         $c = $this->detailed();

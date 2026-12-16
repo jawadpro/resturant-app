@@ -79,4 +79,22 @@ class PayrollHistoryTest extends TestCase
         $this->actingAs($q)->get('/reports/pl.xlsx')->assertForbidden();
         $this->actingAs($this->user('staff', 'donut'))->getJson('/api/bootstrap')->assertOk()->assertJsonMissingPath('payCosts');
     }
+
+    public function test_bonus_is_added_to_gross_pay_and_payroll_cost(): void
+    {
+        [$old, $new] = $this->periods();
+        $ron = $this->user('owner', 'ron');
+        $line = $new->lines()->first();
+        $this->actingAs($ron)->patchJson("/api/payroll/lines/{$line->id}", ['field' => 'bonus', 'value' => 1500])->assertOk();
+        $this->assertEqualsWithDelta(1500, $line->fresh()->bonus, 0.001);
+        // 6,000 half-month + 1,500 bonus.
+        $this->assertEqualsWithDelta(7500, \App\Support\Books::pay($line->fresh()->toApp())['gross'], 0.001);
+        $this->actingAs($ron)->getJson('/api/bootstrap')->assertJsonPath('payroll.rows.0.bonus', 1500);
+        $csv = $this->actingAs($ron)->get('/reports/payroll.csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString('"Bonus or other payments"', $csv);
+        $this->assertStringContainsString(',1500.00,7500.00,', $csv);
+        $this->actingAs($ron)->postJson('/api/payroll/approve')->assertOk();
+        \App\Support\Books::forgetPayrollCosts();
+        $this->actingAs($ron)->getJson('/api/bootstrap')->assertJsonPath('payCosts.1.cost', 7500);
+    }
 }

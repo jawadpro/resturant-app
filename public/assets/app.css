@@ -353,3 +353,11 @@ table.pay td.pact .btn{margin-right:6px}
 /* working lines in the cash steps */
 .calc.sub{color:var(--muted);font-size:13.5px;padding-top:6px;padding-bottom:6px}
 .calc.sub .v{font-weight:600;color:var(--ink)}
+
+/* owed to each owner */
+table.owed{width:100%;border-collapse:collapse;font-size:14px}
+table.owed th{font-size:12px;color:var(--muted);font-weight:500;text-align:left;padding:4px 0}
+table.owed th.n,table.owed td.n{text-align:right}
+table.owed td{padding:8px 0;border-top:1px solid var(--line)}
+table.owed tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+table.owed td.n{padding-left:12px}

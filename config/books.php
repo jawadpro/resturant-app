@@ -86,6 +86,21 @@ if ($commIncome) {
     $income = $insertAfter($income, 'bar', ['staffcomm' => ['en' => 'Staff commissions', 'th' => 'ค่าคอมมิชชั่นพนักงาน']]);
 }
 
+// Who paid an expense. On MFD each owner has their own option ("Paid by Ron", "Paid by Lonnie") so the bar knows
+// how much it owes each of them; the old shared "Paid by owner" stays for lines entered before. BOOKS_OWNER_PAYERS sets the names.
+$paidFrom = [
+    'till' => ['en' => 'Till cash', 'th' => 'เงินสดในลิ้นชัก'],
+    'bank' => ['en' => 'Bank transfer', 'th' => 'โอนธนาคาร'],
+    'owner' => ['en' => 'Paid by owner', 'th' => 'เจ้าของจ่าย'],
+];
+$payers = array_values(array_filter(array_map('trim', explode(',', (string) env('BOOKS_OWNER_PAYERS', env('BOOKS_EXPENSE_SET') === 'detailed' ? 'Ron,Lonnie' : '')))));
+if ($payers) {
+    $paidFrom['owner'] = ['en' => 'Paid by owner (old)', 'th' => 'เจ้าของจ่าย (เดิม)', 'legacy' => true, 'owner' => true];
+    foreach ($payers as $p) {
+        $paidFrom['owner_'.strtolower(preg_replace('/[^A-Za-z0-9]/', '', $p))] = ['en' => "Paid by $p", 'th' => "$p จ่าย", 'owner' => true, 'who' => $p];
+    }
+}
+
 // Business rules for the books app. Category keys are stored in the database; change labels freely,
 // but do not rename keys once there is data.
 return [
@@ -122,9 +137,5 @@ return [
     'float_topup' => filter_var(env('BOOKS_FLOAT_TOPUP', env('BOOKS_EXPENSE_SET') === 'detailed'), FILTER_VALIDATE_BOOLEAN),
     'expenses' => $expenses,
 
-    'paid_from' => [
-        'till' => ['en' => 'Till cash', 'th' => 'เงินสดในลิ้นชัก'],
-        'bank' => ['en' => 'Bank transfer', 'th' => 'โอนธนาคาร'],
-        'owner' => ['en' => 'Paid by owner', 'th' => 'เจ้าของจ่าย'],
-    ],
+    'paid_from' => $paidFrom,
 ];

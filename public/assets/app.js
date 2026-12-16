@@ -34,7 +34,10 @@ const ST = { draft: 'Being filled in', submitted: 'Waiting for approval', approv
 const ST_TH = { draft: 'กำลังกรอก', submitted: 'รออนุมัติ', approved: 'อนุมัติแล้ว', closed: 'ร้านปิด', missing: 'ไม่มีข้อมูล' };
 const APPN = () => esc(CFG?.app || 'MFD Books');
 const MGR = () => CFG.manager, OWN = () => CFG.owner;
-const paidLabel = k => k === 'owner' ? (th() ? `${OWN()} จ่ายให้` : `Paid by ${OWN()}`) : (th() ? CFG.paid[k].th : CFG.paid[k].en);
+const PAYERS = () => Object.keys(CFG.paid).filter(k => CFG.paid[k].who); // MFD: one "Paid by" option per owner
+const isOwnerPaid = k => k === 'owner' || !!(CFG.paid[k] || {}).owner;
+const paidLabel = k => k === 'owner' && !PAYERS().length ? (th() ? `${OWN()} จ่ายให้` : `Paid by ${OWN()}`) : CFG.paid[k] ? (th() ? CFG.paid[k].th : CFG.paid[k].en) : k;
+const paidWho = k => (CFG.paid[k] || {}).who || OWN();
 
 /* ---------- API ---------- */
 function csrf() { return document.querySelector('meta[name="csrf-token"]').content; }
@@ -91,7 +94,7 @@ function monthAgg(ym, upto) {
   a.net = a.sales - a.pl; a.margin = a.sales ? a.net / a.sales : NaN; a.avg = a.nights ? a.sales / a.nights : 0; return a;
 }
 function payCalc(r) {
-  const half = r.m / 2, daily = r.m * 12 / 365, gross = Math.max(0, half - n0(r.abs) * daily - n0(r.fine)); let left = gross;
+  const half = r.m / 2, daily = r.m * 12 / 365, gross = Math.max(0, half - n0(r.abs) * daily - n0(r.fine)) + n0(r.bonus); let left = gross;
   const rent = Math.min(n0(r.rent), left); left -= rent; const elec = Math.min(n0(r.elec), left); left -= elec; const adv = Math.min(n0(r.adv), left); left -= adv;
   return { half, daily, absDed: n0(r.abs) * daily, gross, rent, elec, adv, carry: n0(r.rent) + n0(r.elec) + n0(r.adv) - rent - elec - adv, pay: left };
 }
@@ -228,7 +231,13 @@ function vDash() {
   const dl = (c, pv, good = true) => { if (!p || !pv || !isFinite(c) || !isFinite(pv)) return ''; const d = (c / pv - 1) * 100, up = d >= 0; return `<span class="delta ${(up === good) ? 'd-up' : 'd-down'}">${up ? '↗' : '↘'} ${Math.abs(d).toFixed(1)}%</span>`; };
   const pend = Object.keys(NIGHTS).filter(k => NIGHTS[k].status === 'submitted').sort();
   const noR = []; for (const [k, d] of Object.entries(NIGHTS)) if (d.status !== 'approved') for (const l of d.exp) if (l.receipt === false && n0(l.amt) >= CFG.receiptFlag) noR.push(k);
-  const owed = Object.values(NIGHTS).reduce((s, d) => s + d.exp.filter(l => l.paid === 'owner').reduce((x, l) => x + n0(l.amt), 0), 0);
+  // What the bar owes each owner for bills they paid themselves: this month, and in all.
+  const owedBy = {}, owedAll = {};
+  for (const [k, d] of Object.entries(NIGHTS)) for (const l of d.exp) if (isOwnerPaid(l.paid) && n0(l.amt)) {
+    owedAll[l.paid] = (owedAll[l.paid] || 0) + n0(l.amt); if (k.startsWith(ym)) owedBy[l.paid] = (owedBy[l.paid] || 0) + n0(l.amt);
+  }
+  const owed = Object.values(owedAll).reduce((s, v) => s + v, 0);
+  const owedKeys = PAYERS().length ? [...PAYERS(), ...(owedAll.owner ? ['owner'] : [])] : ['owner'];
   const attn = [];
   if (pend.length) attn.push(`<button data-act="go" data-v="entries"><span class="dot" style="background:var(--warn-soft);color:var(--warn)">${pend.length}</span><span><b>Waiting for your approval</b><span class="t">Not in the figures until approved · ${pend.map(shortD).join(', ')}</span></span></button>`);
   if (a.missing.length) attn.push(`<button data-act="go" data-v="entries"><span class="dot" style="background:var(--crit-soft);color:var(--crit)">${a.missing.length}</span><span><b>Nights with nothing entered</b><span class="t">${a.missing.slice(0, 12).map(shortD).join(', ')}${a.missing.length > 12 ? '…' : ''}</span></span></button>`);
@@ -248,7 +257,10 @@ function vDash() {
         ${ME.role === 'owner' ? (() => { const Y = ytd(ym.slice(0, 4), ym); return `<button class="ytd" data-act="ieyear" data-v="${ym.slice(0, 4)}"><span>Year to date · ${ym.slice(0, 4)}</span><b class="tn">${fmt(Y.net)} profit</b><span class="ytd-s">${fmt(Y.sales)} income · ${fmt(Y.pl)} spent ›</span></button>`; })() : ''}</div>
       <div class="quick" style="grid-template-columns:repeat(${quick.length},1fr)">${quick.map(([v, l, i]) => `<button data-act="${v === 'adduser' ? 'adduser' : 'go'}" data-v="${v}"><span class="ic">${ic(i, 18)}</span>${l}</button>`).join('')}</div>
       <section class="card"><div class="card-h"><h2>Needs attention</h2></div><div class="attn">${attn.join('')}</div></section>
-      <section class="card"><div class="card-h"><h2>Owed to ${esc(OWN())}</h2><span class="pill p-info">Bills ${esc(OWN())} paid</span></div><div style="font-size:24px;font-weight:700" class="tn">${fmt(owed)}</div><p class="muted small" style="margin:4px 0 0">Expenses marked as “Paid by ${esc(OWN())}”.</p></section>
+      ${PAYERS().length ? `<section class="card"><div class="card-h"><div><h2>Owed to the owners</h2><div class="muted small">Bills each owner paid themselves</div></div></div>
+        <table class="owed"><thead><tr><th></th><th class="n">${monL(ym)}</th><th class="n">All time</th></tr></thead><tbody>${owedKeys.map(k => `<tr><td>${esc(k === 'owner' ? 'Paid by owner (old)' : paidWho(k))}</td><td class="n tn">${fmt(owedBy[k] || 0)}</td><td class="n tn">${fmt(owedAll[k] || 0)}</td></tr>`).join('')}
+        <tr class="tot"><td>Total</td><td class="n tn">${fmt(owedKeys.reduce((s, k) => s + (owedBy[k] || 0), 0))}</td><td class="n tn">${fmt(owed)}</td></tr></tbody></table></section>`
+      : `<section class="card"><div class="card-h"><h2>Owed to ${esc(OWN())}</h2><span class="pill p-info">Bills ${esc(OWN())} paid</span></div><div style="font-size:24px;font-weight:700" class="tn">${fmt(owed)}</div><p class="muted small" style="margin:4px 0 0">Expenses marked as “Paid by ${esc(OWN())}”.</p></section>`}
       ${ME.role === 'owner' ? (() => { const f = ym + '-01', nx = dO(f); nx.setUTCMonth(nx.getUTCMonth() + 1); const to = part ? TODAY : addD(dS(nx), -1); const t = payTotals(f, to); return `<section class="card"><div class="card-h"><div><h2>Payments collected</h2><div class="muted small">${monL(ym)}${part ? ' so far' : ''}</div></div><button class="btn sm" data-act="paysum" data-f="${f}" data-t="${to}">Details</button></div>${payTiles(t, true)}</section>`; })() : ''}
     </div>
     <div class="col">
@@ -422,7 +434,7 @@ function entryForm(date) {
   const lines = d.exp.map(l => {
     const fl = [];
     if (l.auto) fl.push(`<span class="pill p-lime">${T ? 'คำนวณอัตโนมัติ' : 'Automatic'}${CF === 'staffcomm' && n0(d.inc.staff) ? '' : ': '}${CF === 'staffcomm' && n0(d.inc.staff) ? '' : CF === 'staffcomm' ? (T ? 'เท่ากับค่าคอมมิชชั่นพนักงาน' : 'same as Staff commissions') : `${(CFG.commRate * 100).toFixed(1)}% ${T ? 'ของยอดเครื่องดื่มพนักงาน' : 'of staff drinks'}`}</span>`);
-    if (l.paid === 'owner') fl.push(`<span class="pill p-info">${T ? `เพิ่มในยอดที่ค้าง${esc(OWN())}` : `Added to what’s owed to ${esc(OWN())}`}</span>`);
+    if (isOwnerPaid(l.paid)) fl.push(`<span class="pill p-info">${T ? `เพิ่มในยอดที่ค้าง${esc(paidWho(l.paid))}` : `Added to what’s owed to ${esc(l.paid === 'owner' && PAYERS().length ? 'the owner' : paidWho(l.paid))}`}</span>`);
     if (l.receipt === false && n0(l.amt) >= CFG.receiptFlag) fl.push(`<span class="pill p-submitted">${T ? 'ไม่มีใบเสร็จ' : `No receipt for ฿${CFG.receiptFlag}+`}</span>`);
     let rc = '';
     if (typeof l.receipt === 'string') rc = `<a class="rc has" href="${esc(l.receipt)}" target="_blank" rel="noopener">${T ? 'ใบเสร็จ ✓' : 'Receipt ✓'}</a>${ed ? `<label class="rc" title="Replace photo">${T ? 'เปลี่ยน' : 'Replace'}<input type="file" accept="image/*" capture="environment" data-rcpt="${l.id}"></label>` : ''}`;
@@ -430,7 +442,7 @@ function entryForm(date) {
     else if (l.receipt === false) rc = `<span class="rc">${T ? 'ไม่มีใบเสร็จ' : 'No receipt'}</span>`;
     return `<div class="xl"><div class="cat"><select aria-label="Category" data-lf="cat" data-id="${l.id}" ${!ed || l.auto ? 'disabled' : ''}>${cats.map(x => `<option value="${x.k}" ${x.k === l.cat ? 'selected' : ''}>${esc(cn(x))}</option>`).join('')}</select></div>
       <div>${mi('amt-' + l.id, l.amt, !ed, `data-lf="amt" data-id="${l.id}" aria-label="Amount"`)}</div>
-      <div><select aria-label="Paid from" data-lf="paid" data-id="${l.id}" ${!ed ? 'disabled' : ''}>${Object.keys(CFG.paid).map(k => `<option value="${k}" ${l.paid === k ? 'selected' : ''}>${esc(paidLabel(k))}</option>`).join('')}</select></div>
+      <div><select aria-label="Paid from" data-lf="paid" data-id="${l.id}" ${!ed ? 'disabled' : ''}>${Object.keys(CFG.paid).filter(k => !CFG.paid[k].legacy || l.paid === k).map(k => `<option value="${k}" ${l.paid === k ? 'selected' : ''}>${esc(paidLabel(k))}</option>`).join('')}</select></div>
       <div class="acts">${rc}${ed ? `<button class="del" data-act="delline" data-id="${l.id}" aria-label="Remove">✕</button>` : ''}</div>
       <div class="note"><input type="text" maxlength="500" data-lf="note" data-id="${l.id}" value="${esc(l.note)}" placeholder="${T ? 'ซื้ออะไร (ร้าน / รายการ)' : 'What was it for? (shop, item)'}" ${!ed ? 'disabled' : ''} aria-label="Note"></div>
       <div class="flags">${fl.join('')}</div></div>`;
@@ -530,7 +542,7 @@ function vPayroll() {
   const rows = P.rows.map(r => {
     const p = payCalc(r); tg += p.gross; tp += p.pay;
     const inp = f => `<input type="number" min="0" step="any" value="${r[f] || ''}" placeholder="0" data-pf="${f}" data-id="${r.id}" ${lock ? 'disabled' : ''} aria-label="${f} ${esc(r.n)}">`;
-    return `<tr><td><button class="btn ghost sm slipname" style="padding:0" data-act="slip" data-id="${r.id}" title="View payslip"><b>${esc(r.n)}</b></button><span class="s2">${esc(r.p || '')}</span><button class="btn sm slipm" data-act="slip" data-id="${r.id}" aria-label="View ${esc(r.n)}’s payslip">${ic('print', 14)} Payslip</button></td><td>${inp('m')}</td><td>${inp('abs')}</td><td>${inp('fine')}</td><td>${inp('adv')}</td><td>${inp('rent')}</td><td>${inp('elec')}</td><td class="n" id="pg-${r.id}">${fmtN(p.gross)}</td><td class="n" id="pp-${r.id}"><b>${fmtN(p.pay)}</b></td><td id="pf-${r.id}">${p.carry > 0 ? `<span class="pill p-missing">${fmt(p.carry)} to next pay</span>` : ''}</td><td class="pact"><button class="btn sm" data-act="slip" data-id="${r.id}" title="View and print ${esc(r.n)}’s payslip" aria-label="View ${esc(r.n)}’s payslip">${ic('print', 15)} Payslip</button>${lock ? '' : `<button class="del" data-act="payrm" data-id="${r.id}" aria-label="Remove ${esc(r.n)}">✕</button>`}</td></tr>`;
+    return `<tr><td><button class="btn ghost sm slipname" style="padding:0" data-act="slip" data-id="${r.id}" title="View payslip"><b>${esc(r.n)}</b></button><span class="s2">${esc(r.p || '')}</span><button class="btn sm slipm" data-act="slip" data-id="${r.id}" aria-label="View ${esc(r.n)}’s payslip">${ic('print', 14)} Payslip</button></td><td>${inp('m')}</td><td>${inp('abs')}</td><td>${inp('fine')}</td><td>${inp('bonus')}</td><td>${inp('adv')}</td><td>${inp('rent')}</td><td>${inp('elec')}</td><td class="n" id="pg-${r.id}">${fmtN(p.gross)}</td><td class="n" id="pp-${r.id}"><b>${fmtN(p.pay)}</b></td><td id="pf-${r.id}">${p.carry > 0 ? `<span class="pill p-missing">${fmt(p.carry)} to next pay</span>` : ''}</td><td class="pact"><button class="btn sm" data-act="slip" data-id="${r.id}" title="View and print ${esc(r.n)}’s payslip" aria-label="View ${esc(r.n)}’s payslip">${ic('print', 15)} Payslip</button>${lock ? '' : `<button class="del" data-act="payrm" data-id="${r.id}" aria-label="Remove ${esc(r.n)}">✕</button>`}</td></tr>`;
   }).join('');
   let act = '';
   if (past) act = `<span class="pill ${P.status === 'draft' ? 'p-submitted' : 'p-approved'}">${P.status === 'draft' ? 'Not approved' : `Approved${P.approvedBy ? ` by ${esc(P.approvedBy)}` : ''}`}</span>`;
@@ -541,15 +553,16 @@ function vPayroll() {
   const pick = L && L.length > 1 ? `<label class="row small" style="gap:8px">Pay period <select data-paypick aria-label="Pay period">${L.map(x => `<option value="${x.id}" ${x.id === P.id ? 'selected' : ''}>${esc(x.period)}${x.id === PAY.id ? ' (current)' : x.status === 'draft' ? ' (not approved)' : ''}</option>`).join('')}</select></label>` : '';
   const add = lock ? '' : `<form id="payadd" class="row" style="margin-top:14px"><input type="text" id="pa-n" placeholder="Name" required maxlength="80" style="width:160px"><input type="text" id="pa-p" placeholder="Position" maxlength="60" style="width:140px"><input type="number" id="pa-m" placeholder="Monthly salary" min="0" required style="width:150px"><button class="btn sm" type="submit">${ic('plus', 16)} Add person</button></form>`;
   const banner = past ? `<div class="banner b-info">You’re looking at a past pay period. It can’t be changed here, but you can open and print its payslips. <button class="btn sm" data-act="paycur">Back to current pay period</button></div>` : '';
-  return ['Payroll', `${P.period} · half-month pay`, `${banner}<div class="row between"><p class="muted small" style="margin:0;max-width:70ch">Half the monthly salary, minus days off (monthly × 12 ÷ 365 per day) and late fines, gives gross. Rent, electricity and advances come off to give net pay. Anything owed beyond that carries to the next pay. Tap <b>Payslip</b> (or a name) to see one person’s payslip and print it.</p><div class="row">${pick}${print}${act}</div></div>
-    <section class="card"><div class="tbl"><table class="pay"><thead><tr><th>Staff</th><th>Monthly</th><th>Days off</th><th>Late fine</th><th>Advance</th><th>Rent</th><th>Electric</th><th class="n">Gross</th><th class="n">Net pay</th><th></th><th></th></tr></thead>
-    <tbody>${rows}<tr class="tot"><td>${P.rows.length} staff</td><td colspan="6"></td><td class="n" id="pg-t">${fmtN(tg)}</td><td class="n" id="pp-t">${fmtN(tp)}</td><td></td><td></td></tr></tbody></table></div>${add}</section>`];
+  return ['Payroll', `${P.period} · half-month pay`, `${banner}<div class="row between"><p class="muted small" style="margin:0;max-width:70ch">Half the monthly salary, minus days off (monthly × 12 ÷ 365 per day) and late fines, plus any bonus or other payment, gives gross. Rent, electricity and advances come off to give net pay. Anything owed beyond that carries to the next pay. Tap <b>Payslip</b> (or a name) to see one person’s payslip and print it.</p><div class="row">${pick}${print}${act}</div></div>
+    <section class="card"><div class="tbl"><table class="pay"><thead><tr><th>Staff</th><th>Monthly</th><th>Days off</th><th>Late fine</th><th>Bonus / other</th><th>Advance</th><th>Rent</th><th>Electric</th><th class="n">Gross</th><th class="n">Net pay</th><th></th><th></th></tr></thead>
+    <tbody>${rows}<tr class="tot"><td>${P.rows.length} staff</td><td colspan="7"></td><td class="n" id="pg-t">${fmtN(tg)}</td><td class="n" id="pp-t">${fmtN(tp)}</td><td></td><td></td></tr></tbody></table></div>${add}</section>`];
 }
 /** Payslip lines, shared by the on-screen slip and the printed one. */
 function slipLines(r) {
   const p = payCalc(r), out = [['Half-month salary', 'เงินเดือนครึ่งเดือน', p.half, '']];
   if (p.absDed) out.push([`Days off (${r.abs})`, 'หักขาดงาน', -p.absDed, '']);
   if (n0(r.fine)) out.push(['Late fine', 'ปรับมาสาย', -n0(r.fine), '']);
+  if (n0(r.bonus)) out.push(['Bonus / other payment', 'โบนัส / เงินพิเศษ', n0(r.bonus), '']);
   out.push(['Gross pay', 'รวมก่อนหัก', p.gross, 't']);
   if (p.rent) out.push(['Room rent', 'ค่าห้อง', -p.rent, '']);
   if (p.elec) out.push(['Electricity', 'ค่าไฟ', -p.elec, '']);
