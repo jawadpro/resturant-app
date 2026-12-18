@@ -71,13 +71,13 @@ class NightPaymentsTest extends TestCase
         $staff = $this->user('staff', 'donut');
         $owner = $this->user('owner', 'ron');
         $today = Books::today();
-        $this->actingAs($staff)->putJson("/api/nights/{$today}", ['inc' => ['bar' => 5000], 'qr' => 1500, 'card' => 700, 'grab' => 800, 'float' => 0, 'counted' => 2000])->assertOk();
+        $this->actingAs($staff)->putJson("/api/nights/{$today}", ['inc' => ['bar' => 5000], 'qr' => 1500, 'card' => 700, 'grab' => 800, 'float' => 0, 'banked' => 1200, 'counted' => 800])->assertOk();
         $this->actingAs($staff)->postJson("/api/nights/{$today}/submit")->assertOk();
 
         $csv = $this->actingAs($owner)->get("/reports/payments.csv?from={$today}&to={$today}")->assertOk()->streamedContent();
         $this->assertStringContainsString('Payments collected report', $csv);
-        $this->assertStringContainsString('Date,Day,Status,"QR / PromptPay",Card,Grab,Cash,"Total sales"', $csv);
-        $this->assertStringContainsString('TOTAL,,,1500.00,700.00,800.00,2000.00,5000.00', $csv);
+        $this->assertStringContainsString('Date,Day,Status,"QR / PromptPay",Card,Grab,Cash,"Total sales","Taken to bank"', $csv);
+        $this->assertStringContainsString('TOTAL,,,1500.00,700.00,800.00,2000.00,5000.00,1200.00', $csv);
         $this->actingAs($owner)->get("/reports/payments.xlsx?from={$today}&to={$today}")->assertOk();
         $this->actingAs($staff)->getJson("/api/reports/payments/preview?from={$today}&to={$today}")->assertForbidden();
     }

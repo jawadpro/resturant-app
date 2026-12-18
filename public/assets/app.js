@@ -686,16 +686,16 @@ const payTimers = {};
 /* ---------- reports ---------- */
 /* Money collected each way over some dates (approved nights and nights waiting for approval, like the reports). */
 function payTotals(from, to) {
-  const t = { qr: 0, card: 0, grab: 0, cash: 0, sales: 0, nights: 0 };
+  const t = { qr: 0, card: 0, grab: 0, cash: 0, sales: 0, banked: 0, nights: 0 };
   for (const [k, d] of Object.entries(NIGHTS)) {
     if (k < from || k > to || !['approved', 'submitted'].includes(d.status)) continue;
-    const c = dayCalc(d); t.qr += n0(d.qr); t.card += n0(d.card); t.grab += n0(d.grab); t.cash += c.cashSales; t.sales += c.sales; t.nights++;
+    const c = dayCalc(d); t.qr += n0(d.qr); t.card += n0(d.card); t.grab += n0(d.grab); t.cash += c.cashSales; t.sales += c.sales; t.banked += n0(d.banked); t.nights++;
   }
   return t;
 }
 function payTiles(t, two) {
   const it = [['QR / PromptPay', t.qr], ['Card', t.card], ['Grab', t.grab], ['Cash', t.cash]];
-  return `<div class="paytiles${two ? ' two' : ''}">${it.map(([l, v]) => `<div><span>${l}</span><b class="tn">${fmt(v)}</b><i>${t.sales ? Math.round(v / t.sales * 100) : 0}%</i></div>`).join('')}</div>`;
+  return `<div class="paytiles${two ? ' two' : ''}">${it.map(([l, v]) => `<div><span>${l}</span><b class="tn">${fmt(v)}</b><i>${t.sales ? Math.round(v / t.sales * 100) : 0}%</i></div>`).join('')}<div class="bank"><span>Taken to the bank</span><b class="tn">${fmt(t.banked)}</b><i>Cash taken from the till to the bank</i></div></div>`;
 }
 function vReports() {
   const R = UI.rep, rep = REPORTS[R.type];

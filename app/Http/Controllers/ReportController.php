@@ -176,12 +176,12 @@ class ReportController extends Controller
 
             case 'payments':
                 // How each night's sales were paid: Grab, card, QR / PromptPay, and the rest in cash.
-                $rows = [['Date', 'Day', 'Status', 'QR / PromptPay', 'Card', 'Grab', 'Cash', 'Total sales']];
+                $rows = [['Date', 'Day', 'Status', 'QR / PromptPay', 'Card', 'Grab', 'Cash', 'Total sales', 'Taken to bank']];
                 foreach (Books::nights($from, $to) as $n) {
                     $c = Books::calc($n);
-                    $rows[] = [$n->dateString(), $dow($n->date), self::STATUS[$n->status], $n2($n->qr), $n2($n->card), $n2($n->grab), $n2($c['cashSales']), $n2($c['sales'])];
+                    $rows[] = [$n->dateString(), $dow($n->date), self::STATUS[$n->status], $n2($n->qr), $n2($n->card), $n2($n->grab), $n2($c['cashSales']), $n2($c['sales']), $n2($n->banked)];
                 }
-                return $total($rows, [3, 4, 5, 6, 7]);
+                return $total($rows, [3, 4, 5, 6, 7, 8]);
 
             case 'cash':
                 $tu = (bool) config('books.float_topup');

@@ -361,3 +361,7 @@ table.owed th.n,table.owed td.n{text-align:right}
 table.owed td{padding:8px 0;border-top:1px solid var(--line)}
 table.owed tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
 table.owed td.n{padding-left:12px}
+
+.paytiles div.bank{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:baseline;column-gap:10px}
+.paytiles div.bank span{flex:1 1 auto}
+.paytiles div.bank i{flex-basis:100%}
