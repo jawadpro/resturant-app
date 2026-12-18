@@ -55,12 +55,13 @@ class PayrollHistoryTest extends TestCase
     {
         $this->periods();
         $ron = $this->user('owner', 'ron');
-        // Gross for 1–15 Nov: half of 12,000 less one day (12,000 × 12 / 365). The draft period is not counted yet.
-        $gross = round(6000 - 12000 * 12 / 365, 2);
+        // Gross for 1–15 Nov: half of 12,000 less one day (12,000 × 12 / 365), less the 500 advance it takes back
+        // (advances count as salaries when they are paid). The draft period is not counted yet.
+        $gross = round(6000 - 12000 * 12 / 365 - 500, 2);
         $this->actingAs($ron)->getJson('/api/bootstrap')->assertOk()
             ->assertJsonCount(1, 'payCosts')->assertJsonPath('payCosts.0.end', '2026-11-15')->assertJsonPath('payCosts.0.cost', $gross);
         $csv = $this->actingAs($ron)->get('/reports/pl.csv?from=2026-01-01&to=2026-11-30')->assertOk()->streamedContent();
-        $this->assertStringContainsString('"Salaries (incl. approved payroll)"', $csv);
+        $this->assertStringContainsString('"Salaries (incl. approved payroll and advances)"', $csv);
         $this->assertStringContainsString(number_format($gross, 2, '.', ''), $csv);
         $this->assertStringContainsString('Running profit', $csv);
         $this->assertStringContainsString('Total', $csv);
@@ -70,7 +71,7 @@ class PayrollHistoryTest extends TestCase
         $z = new \ZipArchive(); $this->assertTrue($z->open($f) === true);
         $sheet = $z->getFromName('xl/worksheets/sheet1.xml'); $z->close(); @unlink($f);
         $this->assertStringContainsString('Income and expenditure report', $sheet);
-        $this->assertStringContainsString('Salaries (incl. approved payroll)', $sheet);
+        $this->assertStringContainsString('Salaries (incl. approved payroll and advances)', $sheet);
         // Managers and cashiers do daily input only: no salaries or payroll.
         $q = $this->user('manager', 'q');
         $this->actingAs($q)->getJson('/api/bootstrap')->assertOk()->assertJsonMissingPath('payCosts')->assertJsonMissingPath('payroll');
@@ -96,5 +97,26 @@ class PayrollHistoryTest extends TestCase
         $this->actingAs($ron)->postJson('/api/payroll/approve')->assertOk();
         \App\Support\Books::forgetPayrollCosts();
         $this->actingAs($ron)->getJson('/api/bootstrap')->assertJsonPath('payCosts.1.cost', 7500);
+    }
+
+    public function test_advance_counts_as_salary_when_paid_and_is_not_counted_twice(): void
+    {
+        Setting::put('installed', '1');
+        \App\Support\Books::forgetPayrollCosts();
+        $ron = $this->user('owner', 'ron');
+        // Noi takes a 2,000 advance from the till on 5 Nov; the night is approved.
+        $this->actingAs($ron)->putJson('/api/nights/2026-11-05', ['inc' => ['bar' => 10000], 'float' => 0, 'counted' => 8000,
+            'exp' => [['id' => 'a1', 'cat' => 'advance', 'amt' => 2000, 'paid' => 'till']]])->assertOk();
+        $this->actingAs($ron)->postJson('/api/nights/2026-11-05/submit')->assertOk();
+        $this->actingAs($ron)->postJson('/api/nights/2026-11-05/approve')->assertOk();
+        $this->assertEqualsWithDelta(2000, \App\Support\Books::month('2026-11')['exp']['salaries'], 0.001);
+        // Payday: half of 12,000 = 6,000 gross, the 2,000 advance is taken back.
+        $p = PayrollController::startPeriod(CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2026-11-15'));
+        $p->lines()->create(['name' => 'Noi', 'position' => 'Cashier', 'monthly' => 12000, 'advance' => 2000]);
+        $p->update(['status' => 'approved', 'approved_by' => 'Ron', 'approved_at' => '2026-11-16 03:00:00']);
+        \App\Support\Books::forgetPayrollCosts();
+        $m = \App\Support\Books::month('2026-11');
+        $this->assertEqualsWithDelta(6000, $m['exp']['salaries'], 0.001);  // 2,000 + 4,000, not 8,000
+        $this->assertEqualsWithDelta(6000, $m['pl'], 0.001);
     }
 }

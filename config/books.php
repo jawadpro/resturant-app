@@ -129,7 +129,7 @@ return [
 
     'income' => $income,
 
-    // group: null = running cost (in profit & loss), 'advance' = staff advance (asset), 'capital' = refurbishment.
+    // group: null = running cost (in profit & loss), 'advance' = staff advance (a salary cost when paid; payroll then counts pay less the advance), 'capital' = refurbishment.
     'expense_set' => env('BOOKS_EXPENSE_SET', 'standard'),
     // "Cash added to the till" line on the cash count (on for MFD; set BOOKS_FLOAT_TOPUP=true to turn on elsewhere).
     // Steps 2 and 4 show their working, and the opening float falls back to last night's expected till (MFD only).

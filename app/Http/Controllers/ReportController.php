@@ -62,7 +62,7 @@ class ReportController extends Controller
 
     private const NOTES = [
         'nights' => 'Includes approved nights and nights waiting for approval. Drafts and closed nights are not included.',
-        'pl' => 'Only nights approved by the owner are counted; nights waiting for approval are left out until they are approved. Salaries include every approved pay period from Payroll, in the month the period ends. Refurbishment is shown separately and is not a running cost. Staff advances are not included.',
+        'pl' => 'Only nights approved by the owner are counted; nights waiting for approval are left out until they are approved. Salaries include every approved pay period from Payroll, in the month the period ends. Staff advances count as salaries on the day they are paid; each pay period counts gross pay less the advances it takes back, so nothing is counted twice. Refurbishment is shown separately and is not a running cost.',
         'payroll' => 'Gross pay is the half-month salary less days off and late fines. Rent, electricity and advances are then taken off. Net pay is rounded to the nearest baht.',
     ];
 
@@ -162,7 +162,7 @@ class ReportController extends Controller
                 foreach ($az as $k => $c) {
                     if (isset($c['group'])) continue;
                     if (! array_filter($months, fn ($m) => ! empty($A[$m]['exp'][$k]))) continue;
-                    $rows[] = $row($k === 'salaries' ? 'Salaries (incl. approved payroll)' : $c['en'], fn ($m) => $A[$m]['exp'][$k] ?? 0);
+                    $rows[] = $row($k === 'salaries' ? 'Salaries (incl. approved payroll and advances)' : $c['en'], fn ($m) => $A[$m]['exp'][$k] ?? 0);
                 }
                 $rows[] = $row('Total expenditure', fn ($m) => $A[$m]['pl']);
                 $rows[] = [];

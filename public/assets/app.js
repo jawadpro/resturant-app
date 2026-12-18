@@ -67,7 +67,7 @@ async function reload() { await load(); render(); }
 /* ---------- calculations (same as app/Support/Books.php) ---------- */
 function dayCalc(d) {
   const sales = Object.values(d.inc || {}).reduce((a, b) => a + n0(b), 0); let pl = 0, capex = 0, till = 0;
-  for (const l of d.exp || []) { const a = n0(l.amt), g = (EXPK[l.cat] || {}).g; if (g === 'capital') capex += a; else if (g !== 'advance') pl += a; if (l.paid === 'till') till += a; }
+  for (const l of d.exp || []) { const a = n0(l.amt), g = (EXPK[l.cat] || {}).g; if (g === 'capital') capex += a; else pl += a; if (l.paid === 'till') till += a; }
   const cashSales = sales - n0(d.qr) - n0(d.card) - n0(d.grab);
   const expected = d.float == null ? null : n0(d.float) + n0(d.topup) + cashSales - till - n0(d.banked);
   const variance = (expected == null || d.counted == null || d.counted === '') ? null : n0(d.counted) - expected;
@@ -85,7 +85,7 @@ function monthAgg(ym, upto) {
     if (d.status === 'submitted') { a.pending.push(ds); a.daily.push(null); continue; }
     const c = dayCalc(d); a.sales += c.sales; a.pl += c.pl; a.capex += c.capex; if (c.sales > 0) a.nights++;
     for (const [k, v] of Object.entries(d.inc || {})) a.inc[k] = (a.inc[k] || 0) + n0(v);
-    for (const l of d.exp) if (!(EXPK[l.cat] || {}).g) a.exp[l.cat] = (a.exp[l.cat] || 0) + n0(l.amt);
+    for (const l of d.exp) { const g = (EXPK[l.cat] || {}).g, k = g === 'advance' ? 'salaries' : g ? null : l.cat; if (k) a.exp[k] = (a.exp[k] || 0) + n0(l.amt); } // advances go on Salaries
     a.daily.push({ d: i, sales: c.sales, exp: c.pl });
   }
   // Approved payroll counts as salaries in the month the pay period ends.
@@ -336,7 +336,7 @@ function vIE() {
     ...incK.map(c => line(esc(c.en), a => a.inc[c.k] || 0)),
     line('Total income', a => a.sales, 'sum'),
     `<tr class="sec"><th colspan="${months.length + 2}">Expenditure</th></tr>`,
-    ...expK.map(c => line(c.k === 'salaries' ? 'Salaries <span class="muted xs">incl. payroll</span>' : esc(c.en), a => a.exp[c.k] || 0)),
+    ...expK.map(c => line(c.k === 'salaries' ? 'Salaries <span class="muted xs">incl. payroll and advances</span>' : esc(c.en), a => a.exp[c.k] || 0)),
     line('Total expenditure', a => a.pl, 'sum'),
     line('Profit', a => a.net, 'sum prof'),
     `<tr class="run"><th scope="row">Running profit</th>${runV.map((v, i) => has(A[i]) ? `<td class="n ${v < 0 ? 'neg' : ''}">${fmtN(v)}</td>` : cell(0)).join('')}<td class="n tot ${run < 0 ? 'neg' : ''}">${fmtN(run)}</td></tr>`,
@@ -353,7 +353,7 @@ function vIE() {
     <section class="card"><div class="card-h"><h2>Running profit</h2><span class="muted small"><span class="lg lg-bar"></span>Each month <span class="lg lg-line"></span>Total so far</span></div><div class="chart" id="run"></div></section>
     <section class="card"><div class="card-h"><h2>Income &amp; expenditure</h2><span class="muted small">${range}</span></div>
       <div class="tbl ie-t"><table><thead><tr><th>Line</th>${months.map(m => `<th class="n"><button class="lnk" data-act="iemonth" data-v="${m}">${MON[+m.slice(5) - 1]}</button></th>`).join('')}<th class="n tot">Year to date</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
-      <p class="muted small" style="margin:12px 0 0">Approved nights only. Salaries include every approved pay period from Payroll, in the month it ends. Refurbishment and staff advances are not running costs, so they are left out. Tap a month to open it on the Dashboard.</p></section>`;
+      <p class="muted small" style="margin:12px 0 0">Approved nights only. Salaries include staff advances on the day they are paid, and each approved pay period from Payroll (less the advances it takes back) in the month it ends. Refurbishment is not a running cost, so it is left out. Tap a month to open it on the Dashboard.</p></section>`;
   UI._ieRun = { months, A, runV, Y };
   return ['Income & expenditure', `Year to date, ${range}`, body];
 }

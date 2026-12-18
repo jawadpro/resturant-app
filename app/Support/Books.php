@@ -36,7 +36,8 @@ class Books
         foreach ($n->expenses as $e) {
             $a = (float) ($e->amount ?? 0);
             $g = static::expenseGroup($e->category);
-            if ($g === 'capital') $capex += $a; elseif ($g !== 'advance') $pl += $a;
+            // Staff advances are salary paid early, so they are a cost when paid; refurbishment is not a running cost.
+            if ($g === 'capital') $capex += $a; else $pl += $a;
             if ($e->paid_from === 'till') $till += $a;
         }
         $cashSales = $sales - (float) $n->qr - (float) $n->card - (float) $n->grab;
@@ -65,7 +66,12 @@ class Books
             $a['sales'] += $c['sales']; $a['pl'] += $c['pl']; $a['capex'] += $c['capex'];
             if ($c['sales'] > 0) $a['nights']++;
             foreach ($n->sales as $s) $a['inc'][$s->category] = ($a['inc'][$s->category] ?? 0) + (float) $s->amount;
-            foreach ($n->expenses as $e) if (! static::expenseGroup($e->category)) $a['exp'][$e->category] = ($a['exp'][$e->category] ?? 0) + (float) $e->amount;
+            foreach ($n->expenses as $e) {
+                $g = static::expenseGroup($e->category);
+                // Advances go on the Salaries line.
+                $k = $g === 'advance' ? 'salaries' : ($g ? null : $e->category);
+                if ($k) $a['exp'][$k] = ($a['exp'][$k] ?? 0) + (float) $e->amount;
+            }
         }
         // Approved payroll counts as salaries in the month the pay period ends.
         foreach (static::payrollCosts() as $p) if (str_starts_with($p['end'], $ym)) {
@@ -82,9 +88,12 @@ class Books
     public static function payrollCosts(): array
     {
         return static::$payCosts ??= PayrollPeriod::with('lines')->where('status', 'approved')->orderBy('end_date')->get()
-            ->map(fn (PayrollPeriod $p) => ['end' => $p->end_date->format('Y-m-d'), 'cost' => round($p->lines->sum(fn ($l) => static::pay([
-                'm' => (float) $l->monthly, 'abs' => (float) $l->absent_days, 'fine' => (float) $l->late_fine, 'bonus' => (float) $l->bonus, 'rent' => 0.0, 'elec' => 0.0, 'adv' => 0.0,
-            ])['gross']), 2)])->values()->all();
+            // Gross pay less the advances it takes back: those advances were already counted as salaries when they were paid.
+            ->map(fn (PayrollPeriod $p) => ['end' => $p->end_date->format('Y-m-d'), 'cost' => round($p->lines->sum(function ($l) {
+                $x = static::pay(['m' => (float) $l->monthly, 'abs' => (float) $l->absent_days, 'fine' => (float) $l->late_fine, 'bonus' => (float) $l->bonus,
+                    'rent' => (float) $l->rent, 'elec' => (float) $l->electricity, 'adv' => (float) $l->advance]);
+                return $x['gross'] - $x['adv'];
+            }), 2)])->values()->all();
     }
 
     public static function forgetPayrollCosts(): void
