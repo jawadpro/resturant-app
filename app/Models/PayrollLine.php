@@ -18,6 +18,7 @@ class PayrollLine extends Model
         return [
             'id' => $this->id, 'n' => $this->name, 'p' => $this->position, 'm' => $this->monthly,
             'abs' => $this->absent_days, 'fine' => $this->late_fine, 'bonus' => (float) $this->bonus, 'adv' => $this->advance, 'rent' => $this->rent, 'elec' => $this->electricity,
+            'note' => $this->comment ?? '',
         ];
     }
 }

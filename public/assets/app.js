@@ -542,7 +542,7 @@ function vPayroll() {
   const rows = P.rows.map(r => {
     const p = payCalc(r); tg += p.gross; tp += p.pay;
     const inp = f => `<input type="number" min="0" step="any" value="${r[f] || ''}" placeholder="0" data-pf="${f}" data-id="${r.id}" ${lock ? 'disabled' : ''} aria-label="${f} ${esc(r.n)}">`;
-    return `<tr><td><button class="btn ghost sm slipname" style="padding:0" data-act="slip" data-id="${r.id}" title="View payslip"><b>${esc(r.n)}</b></button><span class="s2">${esc(r.p || '')}</span><button class="btn sm slipm" data-act="slip" data-id="${r.id}" aria-label="View ${esc(r.n)}’s payslip">${ic('print', 14)} Payslip</button></td><td>${inp('m')}</td><td>${inp('abs')}</td><td>${inp('fine')}</td><td>${inp('bonus')}</td><td>${inp('adv')}</td><td>${inp('rent')}</td><td>${inp('elec')}</td><td class="n" id="pg-${r.id}">${fmtN(p.gross)}</td><td class="n" id="pp-${r.id}"><b>${fmtN(p.pay)}</b></td><td id="pf-${r.id}">${p.carry > 0 ? `<span class="pill p-missing">${fmt(p.carry)} to next pay</span>` : ''}</td><td class="pact"><button class="btn sm" data-act="slip" data-id="${r.id}" title="View and print ${esc(r.n)}’s payslip" aria-label="View ${esc(r.n)}’s payslip">${ic('print', 15)} Payslip</button>${lock ? '' : `<button class="del" data-act="payrm" data-id="${r.id}" aria-label="Remove ${esc(r.n)}">✕</button>`}</td></tr>`;
+    return `<tr><td><button class="btn ghost sm slipname" style="padding:0" data-act="slip" data-id="${r.id}" title="View payslip"><b>${esc(r.n)}</b></button><span class="s2">${esc(r.p || '')}</span><button class="btn sm slipm" data-act="slip" data-id="${r.id}" aria-label="View ${esc(r.n)}’s payslip">${ic('print', 14)} Payslip</button></td><td>${inp('m')}</td><td>${inp('abs')}</td><td>${inp('fine')}</td><td>${inp('bonus')}</td><td>${inp('adv')}</td><td>${inp('rent')}</td><td>${inp('elec')}</td><td><input type="text" class="pnote" maxlength="500" value="${esc(r.note || '')}" placeholder="Comment on payslip" data-pn data-id="${r.id}" ${past || ME.role !== 'owner' ? 'disabled' : ''} aria-label="Payslip comment for ${esc(r.n)}"></td><td class="n" id="pg-${r.id}">${fmtN(p.gross)}</td><td class="n" id="pp-${r.id}"><b>${fmtN(p.pay)}</b></td><td id="pf-${r.id}">${p.carry > 0 ? `<span class="pill p-missing">${fmt(p.carry)} to next pay</span>` : ''}</td><td class="pact"><button class="btn sm" data-act="slip" data-id="${r.id}" title="View and print ${esc(r.n)}’s payslip" aria-label="View ${esc(r.n)}’s payslip">${ic('print', 15)} Payslip</button>${lock ? '' : `<button class="del" data-act="payrm" data-id="${r.id}" aria-label="Remove ${esc(r.n)}">✕</button>`}</td></tr>`;
   }).join('');
   let act = '';
   if (past) act = `<span class="pill ${P.status === 'draft' ? 'p-submitted' : 'p-approved'}">${P.status === 'draft' ? 'Not approved' : `Approved${P.approvedBy ? ` by ${esc(P.approvedBy)}` : ''}`}</span>`;
@@ -554,9 +554,13 @@ function vPayroll() {
   const add = lock ? '' : `<form id="payadd" class="row" style="margin-top:14px"><input type="text" id="pa-n" placeholder="Name" required maxlength="80" style="width:160px"><input type="text" id="pa-p" placeholder="Position" maxlength="60" style="width:140px"><input type="number" id="pa-m" placeholder="Monthly salary" min="0" required style="width:150px"><button class="btn sm" type="submit">${ic('plus', 16)} Add person</button></form>`;
   const banner = past ? `<div class="banner b-info">You’re looking at a past pay period. It can’t be changed here, but you can open and print its payslips. <button class="btn sm" data-act="paycur">Back to current pay period</button></div>` : '';
   return ['Payroll', `${P.period} · half-month pay`, `${banner}<div class="row between"><p class="muted small" style="margin:0;max-width:70ch">Half the monthly salary, minus days off (monthly × 12 ÷ 365 per day) and late fines, plus any bonus or other payment, gives gross. Rent, electricity and advances come off to give net pay. Anything owed beyond that carries to the next pay. Tap <b>Payslip</b> (or a name) to see one person’s payslip and print it.</p><div class="row">${pick}${print}${act}</div></div>
-    <section class="card"><div class="tbl"><table class="pay"><thead><tr><th>Staff</th><th>Monthly</th><th>Days off</th><th>Late fine</th><th>Bonus / other</th><th>Advance</th><th>Rent</th><th>Electric</th><th class="n">Gross</th><th class="n">Net pay</th><th></th><th></th></tr></thead>
-    <tbody>${rows}<tr class="tot"><td>${P.rows.length} staff</td><td colspan="7"></td><td class="n" id="pg-t">${fmtN(tg)}</td><td class="n" id="pp-t">${fmtN(tp)}</td><td></td><td></td></tr></tbody></table></div>${add}</section>`];
+    <section class="card"><label for="paymsg" style="display:block;font-weight:700;margin-bottom:4px">Message to all staff</label><p class="muted small" style="margin:0 0 8px">Printed on every payslip for ${esc(P.period)}. Leave empty for none.</p>
+      <textarea id="paymsg" data-pmsg rows="2" maxlength="2000" placeholder="e.g. Merry Christmas! Thank you all for a great month." ${past || ME.role !== 'owner' ? 'disabled' : ''} style="width:100%">${esc(P.message || '')}</textarea></section>
+    <section class="card"><div class="tbl"><table class="pay"><thead><tr><th>Staff</th><th>Monthly</th><th>Days off</th><th>Late fine</th><th>Bonus / other</th><th>Advance</th><th>Rent</th><th>Electric</th><th>Comment</th><th class="n">Gross</th><th class="n">Net pay</th><th></th><th></th></tr></thead>
+    <tbody>${rows}<tr class="tot"><td>${P.rows.length} staff</td><td colspan="8"></td><td class="n" id="pg-t">${fmtN(tg)}</td><td class="n" id="pp-t">${fmtN(tp)}</td><td></td><td></td></tr></tbody></table></div>${add}</section>`];
 }
+/** The comments on a payslip: this person's comment, then the message to all staff. */
+const slipNotes = (r, P) => [r.note ? ['Note for you', r.note] : null, P.message ? ['Message to all staff', P.message] : null].filter(Boolean);
 /** Payslip lines, shared by the on-screen slip and the printed one. */
 function slipLines(r) {
   const p = payCalc(r), out = [['Half-month salary', 'เงินเดือนครึ่งเดือน', p.half, '']];
@@ -575,6 +579,7 @@ function slip(id) {
   const L = ([en, th, v, c]) => `<div class="r ${c === 'net' ? 't' : c}"><span>${en}</span><span>${c === 'net' ? fmt(v) : (v < 0 ? '−' : '') + fmtN(Math.abs(v))}</span></div>`;
   modal(`<div class="row between"><div><span class="xs muted" style="font-weight:700;letter-spacing:.06em">PAYSLIP</span><h3>${esc(r.n)}${r.p ? ' · ' + esc(r.p) : ''}</h3><span class="small muted">${esc(CFG.business)} · ${P.period}</span></div><button class="x" data-act="mclose">✕</button></div>
   <div class="slip">${lines.map(L).join('')}${p.carry ? `<div class="r"><span>Carried to next pay</span><span>${fmt(p.carry)}</span></div>` : ''}</div>
+  ${slipNotes(r, P).map(([h, t]) => `<div class="slipnote"><b>${h}</b><p>${esc(t)}</p></div>`).join('')}
   <div class="row" style="justify-content:flex-end;flex-wrap:wrap;gap:8px">
     <button class="btn" data-act="slipshare" data-id="${r.id}">${ic('share', 17)} Share</button>
     <button class="btn" data-act="slipimg" data-id="${r.id}">${ic('dl', 17)} Download</button>
@@ -586,10 +591,15 @@ function slipImage(r, P) {
   const { p, lines } = slipLines(r), approved = P.status !== 'draft';
   const W = 760, pad = 40, rowH = 38, S = 2;
   const extra = (p.carry ? 1 : 0) + (approved ? 0 : 1);
-  const H = 300 + lines.length * rowH + extra * rowH + 90;
+  const F = (w, z) => `${w} ${z}px "Segoe UI", Tahoma, "Noto Sans Thai", "Sarabun", system-ui, sans-serif`;
+  // Comments are wrapped to the slip's width; measured first so the image is tall enough.
+  const wrap = (g, text, width) => { const out = []; for (const para of String(text).split('\n')) { let cur = ''; for (const w of para.split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && g.measureText(t).width > width) { out.push(cur); cur = w; } else cur = t; } out.push(cur); } return out; };
+  const mg = document.createElement('canvas').getContext('2d'); mg.font = F(400, 15);
+  const notes = slipNotes(r, P).map(([h, t]) => [h, wrap(mg, t, W - pad * 2 - 28)]);
+  const notesH = notes.reduce((s, [, ls]) => s + 48 + ls.length * 21, 0);
+  const H = 300 + lines.length * rowH + extra * rowH + 90 + notesH;
   const c = document.createElement('canvas'); c.width = W * S; c.height = H * S;
   const g = c.getContext('2d'); g.scale(S, S);
-  const F = (w, z) => `${w} ${z}px "Segoe UI", Tahoma, "Noto Sans Thai", "Sarabun", system-ui, sans-serif`;
   const d = s => { const [y, m, dd] = s.split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#1e4d38'; g.fillRect(0, 0, W, 8);
@@ -616,6 +626,11 @@ function slipImage(r, P) {
     y += 10;
   });
   if (p.carry) { y += rowH - 10; g.fillStyle = '#9a3b1e'; g.font = F(600, 14); g.fillText('Still owed, carried to next pay', pad, y); g.textAlign = 'right'; g.fillText(fmt(p.carry), W - pad, y); g.textAlign = 'left'; y += 10; }
+  for (const [h, ls] of notes) {
+    y += 24; const bh = 30 + ls.length * 21; g.fillStyle = '#f1f6ec'; g.fillRect(pad, y, W - pad * 2, bh); g.fillStyle = '#1e4d38'; g.fillRect(pad, y, 4, bh);
+    g.fillStyle = '#1e4d38'; g.font = F(700, 13); g.fillText(h.toUpperCase(), pad + 16, y + 22);
+    g.fillStyle = '#17201a'; g.font = F(400, 15); ls.forEach((t, i) => g.fillText(t, pad + 16, y + 44 + i * 21)); y += bh;
+  }
   y += 40; g.fillStyle = '#5b675f'; g.font = F(400, 13);
   g.fillText(approved ? `Approved by ${P.approvedBy || OWN()}${P.approvedAt ? ' on ' + d(P.approvedAt.slice(0, 10)) : ''}` : 'Not yet approved', pad, y);
   return new Promise(res => c.toBlob(res, 'image/png'));
@@ -653,10 +668,12 @@ function printSlips(rows, P) {
     ${lines.map(([en, th, v, c]) => `<tr class="${c}"><td>${en}</td><td class="n">${money(v)}</td></tr>`).join('')}
     ${p.carry ? `<tr class="note"><td>Still owed, carried to next pay</td><td class="n">${money(p.carry)}</td></tr>` : ''}
     </tbody></table>
+    ${slipNotes(r, P).map(([h, t]) => `<div class="cm"><b>${h}</b><p>${esc(t)}</p></div>`).join('')}
     <footer><div>${approved ? `Approved by ${esc(P.approvedBy || OWN())}${P.approvedAt ? ' on ' + d(P.approvedAt.slice(0, 10)) : ''}` : 'Not yet approved'}</div>
     <div class="sign"><span>Received by</span><span>Date</span></div></footer></article>`; };
   const title = `Payslips ${P.period}`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>
+  .cm{margin:12px 0 0;padding:10px 14px;border-left:4px solid #1e4d38;background:#f1f6ec}.cm b{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#1e4d38}.cm p{margin:4px 0 0;white-space:pre-wrap}
   *{box-sizing:border-box}body{margin:0;background:#eef0ec;color:#17201a;font:14px/1.45 "Segoe UI",Tahoma,"Noto Sans Thai","Sarabun",system-ui,sans-serif}
   .bar{position:sticky;top:0;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;background:#1e4d38;color:#fff}
   .bar button{font:inherit;font-weight:700;padding:10px 18px;border:0;border-radius:10px;background:#fff;color:#1e4d38;cursor:pointer}
@@ -929,6 +946,13 @@ document.addEventListener('input', e => {
     upd(); queueSave(); return;
   }
   if (el.dataset.lf && d && canEdit(d)) { const l = d.exp.find(x => x.id === el.dataset.id); if (!l) return; if (el.dataset.lf === 'amt') { l.amt = el.value === '' ? null : Number(el.value); l.auto = false; } else if (el.dataset.lf === 'note') l.note = el.value; upd(); queueSave(); return; }
+  if (el.dataset.pn !== undefined && PAY) {
+    const r = PAY.rows.find(x => String(x.id) === el.dataset.id); r.note = el.value;
+    const k = r.id + 'note'; clearTimeout(payTimers[k]); payTimers[k] = setTimeout(() => act(() => api('PATCH', `/api/payroll/lines/${r.id}`, { field: 'note', value: r.note })), 700); return;
+  }
+  if (el.dataset.pmsg !== undefined && PAY) {
+    PAY.message = el.value; clearTimeout(payTimers.msg); payTimers.msg = setTimeout(() => act(() => api('PATCH', '/api/payroll/message', { message: PAY.message })), 700); return;
+  }
   if (el.dataset.pf && PAY) {
     const r = PAY.rows.find(x => String(x.id) === el.dataset.id), f = el.dataset.pf; r[f] = el.value === '' ? 0 : Number(el.value); const p = payCalc(r);
     document.getElementById('pg-' + r.id).textContent = fmtN(p.gross); document.getElementById('pp-' + r.id).innerHTML = `<b>${fmtN(p.pay)}</b>`; document.getElementById('pf-' + r.id).innerHTML = p.carry > 0 ? `<span class="pill p-missing">${fmt(p.carry)} to next pay</span>` : '';

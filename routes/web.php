@@ -50,6 +50,7 @@ Route::middleware(['installed', AuthenticateSession::class])->group(function () 
         Route::post('/api/payroll/lines', [PayrollController::class, 'addPerson']);
         Route::delete('/api/payroll/lines/{line}', [PayrollController::class, 'removePerson']);
         Route::post('/api/payroll/approve', [PayrollController::class, 'approve']);
+        Route::patch('/api/payroll/message', [PayrollController::class, 'message']);
         Route::post('/api/payroll/start', [PayrollController::class, 'start']);
         Route::get('/api/reports/{type}/preview', [ReportController::class, 'preview']);
         Route::get('/reports/{type}.csv', [ReportController::class, 'download']);

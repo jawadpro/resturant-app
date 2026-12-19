@@ -75,8 +75,26 @@ class PayrollController extends Controller
         return $this->out($p);
     }
 
+    /** Owner: the message printed on every payslip of the current pay period. Can still be changed after approval. */
+    public function message(Request $request)
+    {
+        $p = $this->current();
+        abort_if(! $p, 404, 'No pay period yet.');
+        $data = $request->validate(['message' => ['nullable', 'string', 'max:2000']]);
+        $p->update(['message' => trim((string) ($data['message'] ?? '')) ?: null]);
+        return response()->json(['ok' => true]);
+    }
+
     public function updateLine(Request $request, PayrollLine $line)
     {
+        // A comment for one person's payslip can be added to the current period even after it is approved.
+        if ($request->input('field') === 'note') {
+            $cur = $this->current();
+            abort_unless($cur && $line->payroll_period_id === $cur->id, 404);
+            $data = $request->validate(['value' => ['nullable', 'string', 'max:500']]);
+            $line->update(['comment' => trim((string) ($data['value'] ?? '')) ?: null]);
+            return response()->json(['ok' => true]);
+        }
         $p = $this->draft();
         abort_unless($line->payroll_period_id === $p->id, 404);
         $data = $request->validate([

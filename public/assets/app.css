@@ -365,3 +365,9 @@ table.owed td.n{padding-left:12px}
 .paytiles div.bank{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:baseline;column-gap:10px}
 .paytiles div.bank span{flex:1 1 auto}
 .paytiles div.bank i{flex-basis:100%}
+
+/* payslip comments */
+table.pay input.pnote{width:190px}
+.slipnote{margin:10px 0 0;padding:10px 14px;border-left:4px solid var(--brand);background:var(--sunk);border-radius:8px}
+.slipnote b{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--brand)}
+.slipnote p{margin:4px 0 0;white-space:pre-wrap}

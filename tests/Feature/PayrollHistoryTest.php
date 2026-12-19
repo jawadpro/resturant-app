@@ -119,4 +119,26 @@ class PayrollHistoryTest extends TestCase
         $this->assertEqualsWithDelta(6000, $m['exp']['salaries'], 0.001);  // 2,000 + 4,000, not 8,000
         $this->assertEqualsWithDelta(6000, $m['pl'], 0.001);
     }
+
+    public function test_payslip_comments_and_message_to_all_staff(): void
+    {
+        [$old, $new] = $this->periods();
+        $ron = $this->user('owner', 'ron');
+        $line = $new->lines()->first();
+        $this->actingAs($ron)->patchJson('/api/payroll/message', ['message' => 'Merry Christmas everyone!'])->assertOk();
+        $this->actingAs($ron)->patchJson("/api/payroll/lines/{$line->id}", ['field' => 'note', 'value' => 'Thanks for the extra shifts'])->assertOk();
+        $this->actingAs($ron)->getJson('/api/bootstrap')
+            ->assertJsonPath('payroll.message', 'Merry Christmas everyone!')
+            ->assertJsonPath('payroll.rows.0.note', 'Thanks for the extra shifts');
+        // Still allowed after approval (comments only), and shown in the payroll report.
+        $this->actingAs($ron)->postJson('/api/payroll/approve')->assertOk();
+        $this->actingAs($ron)->patchJson("/api/payroll/lines/{$line->id}", ['field' => 'note', 'value' => 'Thanks again'])->assertOk();
+        $this->actingAs($ron)->patchJson("/api/payroll/lines/{$line->id}", ['field' => 'fine', 'value' => 100])->assertStatus(409);
+        $csv = $this->actingAs($ron)->get('/reports/payroll.csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString('"Payslip comment"', $csv);
+        $this->assertStringContainsString('"Thanks again"', $csv);
+        $this->assertStringContainsString('"Message to all staff","Merry Christmas everyone!"', $csv);
+        // Managers and staff can't write them.
+        $this->actingAs($this->user('manager', 'q'))->patchJson('/api/payroll/message', ['message' => 'x'])->assertForbidden();
+    }
 }
