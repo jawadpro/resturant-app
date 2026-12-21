@@ -141,4 +141,30 @@ class PayrollHistoryTest extends TestCase
         // Managers and staff can't write them.
         $this->actingAs($this->user('manager', 'q'))->patchJson('/api/payroll/message', ['message' => 'x'])->assertForbidden();
     }
+
+    public function test_owner_can_reopen_an_approved_pay_period_and_approve_it_again(): void
+    {
+        [$old, $new] = $this->periods();   // old: 1–15 Nov, approved; new: current draft
+        $ron = $this->user('owner', 'ron');
+        \App\Support\Books::forgetPayrollCosts();
+        $this->assertCount(1, \App\Support\Books::payrollCosts());
+        // Managers can't reopen.
+        $this->actingAs($this->user('manager', 'q'))->postJson("/api/payroll/periods/{$old->id}/reopen")->assertForbidden();
+        // Reopen the past period: it stops counting and can be corrected.
+        $this->actingAs($ron)->postJson("/api/payroll/periods/{$old->id}/reopen")->assertOk()->assertJsonPath('payroll.status', 'draft');
+        \App\Support\Books::forgetPayrollCosts();
+        $this->assertCount(0, \App\Support\Books::payrollCosts());
+        $line = $old->lines()->first();
+        $this->actingAs($ron)->patchJson("/api/payroll/lines/{$line->id}", ['field' => 'fine', 'value' => 200])->assertOk();
+        $this->assertEqualsWithDelta(200, $line->fresh()->late_fine, 0.001);
+        // Approve it again; the current period is untouched.
+        $this->actingAs($ron)->postJson('/api/payroll/approve', ['period' => $old->id])->assertOk()->assertJsonPath('payroll.status', 'approved');
+        $this->assertSame('draft', $new->fresh()->status);
+        \App\Support\Books::forgetPayrollCosts();
+        $this->assertCount(1, \App\Support\Books::payrollCosts());
+        // Approved again: locked.
+        $this->actingAs($ron)->patchJson("/api/payroll/lines/{$line->id}", ['field' => 'fine', 'value' => 0])->assertStatus(409);
+        // Reopening a draft is refused.
+        $this->actingAs($ron)->postJson("/api/payroll/periods/{$new->id}/reopen")->assertStatus(409);
+    }
 }

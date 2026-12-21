@@ -538,24 +538,24 @@ function payList() {
 function vPayroll() {
   if (!PAY) return ['Payroll', '', `<section class="card empty"><p class="muted">No pay period yet.</p>${ME.role === 'owner' ? '<button class="btn pri" data-act="paystart">Start a pay period</button>' : ''}</section>`];
   payList();
-  const P = PV(), past = P.id !== PAY.id, lock = past || P.status !== 'draft'; let tg = 0, tp = 0;
+  const P = PV(), past = P.id !== PAY.id, lock = P.status !== 'draft'; let tg = 0, tp = 0; /* a reopened past period can be changed too */
   const rows = P.rows.map(r => {
     const p = payCalc(r); tg += p.gross; tp += p.pay;
     const inp = f => `<input type="number" min="0" step="any" value="${r[f] || ''}" placeholder="0" data-pf="${f}" data-id="${r.id}" ${lock ? 'disabled' : ''} aria-label="${f} ${esc(r.n)}">`;
-    return `<tr><td><button class="btn ghost sm slipname" style="padding:0" data-act="slip" data-id="${r.id}" title="View payslip"><b>${esc(r.n)}</b></button><span class="s2">${esc(r.p || '')}</span><button class="btn sm slipm" data-act="slip" data-id="${r.id}" aria-label="View ${esc(r.n)}’s payslip">${ic('print', 14)} Payslip</button></td><td>${inp('m')}</td><td>${inp('abs')}</td><td>${inp('fine')}</td><td>${inp('bonus')}</td><td>${inp('adv')}</td><td>${inp('rent')}</td><td>${inp('elec')}</td><td><input type="text" class="pnote" maxlength="500" value="${esc(r.note || '')}" placeholder="Comment on payslip" data-pn data-id="${r.id}" ${past || ME.role !== 'owner' ? 'disabled' : ''} aria-label="Payslip comment for ${esc(r.n)}"></td><td class="n" id="pg-${r.id}">${fmtN(p.gross)}</td><td class="n" id="pp-${r.id}"><b>${fmtN(p.pay)}</b></td><td id="pf-${r.id}">${p.carry > 0 ? `<span class="pill p-missing">${fmt(p.carry)} to next pay</span>` : ''}</td><td class="pact"><button class="btn sm" data-act="slip" data-id="${r.id}" title="View and print ${esc(r.n)}’s payslip" aria-label="View ${esc(r.n)}’s payslip">${ic('print', 15)} Payslip</button>${lock ? '' : `<button class="del" data-act="payrm" data-id="${r.id}" aria-label="Remove ${esc(r.n)}">✕</button>`}</td></tr>`;
+    return `<tr><td><button class="btn ghost sm slipname" style="padding:0" data-act="slip" data-id="${r.id}" title="View payslip"><b>${esc(r.n)}</b></button><span class="s2">${esc(r.p || '')}</span><button class="btn sm slipm" data-act="slip" data-id="${r.id}" aria-label="View ${esc(r.n)}’s payslip">${ic('print', 14)} Payslip</button></td><td>${inp('m')}</td><td>${inp('abs')}</td><td>${inp('fine')}</td><td>${inp('bonus')}</td><td>${inp('adv')}</td><td>${inp('rent')}</td><td>${inp('elec')}</td><td><input type="text" class="pnote" maxlength="500" value="${esc(r.note || '')}" placeholder="Comment on payslip" data-pn data-id="${r.id}" ${(past && lock) || ME.role !== 'owner' ? 'disabled' : ''} aria-label="Payslip comment for ${esc(r.n)}"></td><td class="n" id="pg-${r.id}">${fmtN(p.gross)}</td><td class="n" id="pp-${r.id}"><b>${fmtN(p.pay)}</b></td><td id="pf-${r.id}">${p.carry > 0 ? `<span class="pill p-missing">${fmt(p.carry)} to next pay</span>` : ''}</td><td class="pact"><button class="btn sm" data-act="slip" data-id="${r.id}" title="View and print ${esc(r.n)}’s payslip" aria-label="View ${esc(r.n)}’s payslip">${ic('print', 15)} Payslip</button>${lock ? '' : `<button class="del" data-act="payrm" data-id="${r.id}" aria-label="Remove ${esc(r.n)}">✕</button>`}</td></tr>`;
   }).join('');
   let act = '';
-  if (past) act = `<span class="pill ${P.status === 'draft' ? 'p-submitted' : 'p-approved'}">${P.status === 'draft' ? 'Not approved' : `Approved${P.approvedBy ? ` by ${esc(P.approvedBy)}` : ''}`}</span>`;
-  else if (P.status === 'draft') act = ME.role === 'owner' ? `<button class="btn pri" data-act="payapprove">Approve payroll</button>` : `<span class="pill p-submitted">${esc(OWN())} approves when ready</span>`;
-  else act = `<span class="pill p-approved">Approved${P.approvedBy ? ` by ${esc(P.approvedBy)}` : ''}</span>${ME.role === 'owner' ? ' <button class="btn pri" data-act="paystart">Start next pay period</button>' : ''}`;
+  const owner = ME.role === 'owner';
+  if (P.status === 'draft') act = owner ? `${past ? '<span class="pill p-submitted">Reopened</span> ' : ''}<button class="btn pri" data-act="payapprove">Approve payroll</button>` : `<span class="pill p-submitted">${esc(OWN())} approves when ready</span>`;
+  else act = `<span class="pill p-approved">Approved${P.approvedBy ? ` by ${esc(P.approvedBy)}` : ''}</span>${owner ? ` <button class="btn" data-act="payreopen">Reopen payroll</button>` : ''}${owner && !past ? ' <button class="btn pri" data-act="paystart">Start next pay period</button>' : ''}`;
   const print = P.rows.length ? `<button class="btn" data-act="payprint">${ic('print', 17)} Print all payslips</button>` : '';
   const L = UI.payList;
   const pick = L && L.length > 1 ? `<label class="row small" style="gap:8px">Pay period <select data-paypick aria-label="Pay period">${L.map(x => `<option value="${x.id}" ${x.id === P.id ? 'selected' : ''}>${esc(x.period)}${x.id === PAY.id ? ' (current)' : x.status === 'draft' ? ' (not approved)' : ''}</option>`).join('')}</select></label>` : '';
   const add = lock ? '' : `<form id="payadd" class="row" style="margin-top:14px"><input type="text" id="pa-n" placeholder="Name" required maxlength="80" style="width:160px"><input type="text" id="pa-p" placeholder="Position" maxlength="60" style="width:140px"><input type="number" id="pa-m" placeholder="Monthly salary" min="0" required style="width:150px"><button class="btn sm" type="submit">${ic('plus', 16)} Add person</button></form>`;
-  const banner = past ? `<div class="banner b-info">You’re looking at a past pay period. It can’t be changed here, but you can open and print its payslips. <button class="btn sm" data-act="paycur">Back to current pay period</button></div>` : '';
+  const banner = past ? `<div class="banner b-info">${lock ? 'You’re looking at a past pay period. To correct it, tap <b>Reopen payroll</b>. You can open and print its payslips.' : 'This past pay period is reopened. Make your corrections, then tap <b>Approve payroll</b>. Its pay is not counted in the books until it is approved again.'} <button class="btn sm" data-act="paycur">Back to current pay period</button></div>` : '';
   return ['Payroll', `${P.period} · half-month pay`, `${banner}<div class="row between"><p class="muted small" style="margin:0;max-width:70ch">Half the monthly salary, minus days off (monthly × 12 ÷ 365 per day) and late fines, plus any bonus or other payment, gives gross. Rent, electricity and advances come off to give net pay. Anything owed beyond that carries to the next pay. Tap <b>Payslip</b> (or a name) to see one person’s payslip and print it.</p><div class="row">${pick}${print}${act}</div></div>
     <section class="card"><label for="paymsg" style="display:block;font-weight:700;margin-bottom:4px">Message to all staff</label><p class="muted small" style="margin:0 0 8px">Printed on every payslip for ${esc(P.period)}. Leave empty for none.</p>
-      <textarea id="paymsg" data-pmsg rows="2" maxlength="2000" placeholder="e.g. Merry Christmas! Thank you all for a great month." ${past || ME.role !== 'owner' ? 'disabled' : ''} style="width:100%">${esc(P.message || '')}</textarea></section>
+      <textarea id="paymsg" data-pmsg rows="2" maxlength="2000" placeholder="e.g. Merry Christmas! Thank you all for a great month." ${(past && lock) || ME.role !== 'owner' ? 'disabled' : ''} style="width:100%">${esc(P.message || '')}</textarea></section>
     <section class="card"><div class="tbl"><table class="pay"><thead><tr><th>Staff</th><th>Monthly</th><th>Days off</th><th>Late fine</th><th>Bonus / other</th><th>Advance</th><th>Rent</th><th>Electric</th><th>Comment</th><th class="n">Gross</th><th class="n">Net pay</th><th></th><th></th></tr></thead>
     <tbody>${rows}<tr class="tot"><td>${P.rows.length} staff</td><td colspan="8"></td><td class="n" id="pg-t">${fmtN(tg)}</td><td class="n" id="pp-t">${fmtN(tp)}</td><td></td><td></td></tr></tbody></table></div>${add}</section>`];
 }
@@ -836,8 +836,8 @@ document.addEventListener('submit', e => {
     try { await api('POST', '/api/me/password', { current: document.getElementById('pc').value, password: document.getElementById('pn').value }); closeModal(); toast('Password changed'); } catch (x) { er.textContent = x.message; }
   });
   if (f.id === 'payadd') return act(async () => {
-    const r = await api('POST', '/api/payroll/lines', { name: document.getElementById('pa-n').value.trim(), position: document.getElementById('pa-p').value.trim(), monthly: Number(document.getElementById('pa-m').value) });
-    PAY = r.payroll; render(); toast('Added to payroll');
+    const P = PV(), r = await api('POST', '/api/payroll/lines', { period: P.id, name: document.getElementById('pa-n').value.trim(), position: document.getElementById('pa-p').value.trim(), monthly: Number(document.getElementById('pa-m').value) });
+    if (P.id === PAY.id) PAY = r.payroll; else UI.payView = r.payroll; render(); toast('Added to payroll');
   });
 });
 /* ---------- month picker: ‹ [Month ▾] › with a searchable list ---------- */
@@ -911,9 +911,10 @@ document.addEventListener('click', e => {
     case 'sendback': return act(async () => { await saveNow(); await api('POST', `/api/nights/${UI.date}/send-back`); toast('Sent back'); await reload(); });
     case 'approve': return act(async () => { await saveNow(); await api('POST', `/api/nights/${UI.date}/approve`); toast('Approved and locked'); await reload(); });
     case 'reopen': return confirmModal('Reopen this night?', 'It goes back to “Waiting for approval” so it can be changed.', 'Reopen', async () => { await api('POST', `/api/nights/${UI.date}/reopen`); await reload(); });
-    case 'payapprove': return confirmModal('Approve payroll?', `Net pay for ${PAY.period} comes to ${fmt(PAY.rows.reduce((s, r) => s + payCalc(r).pay, 0))}.`, 'Approve', async () => { await api('POST', '/api/payroll/approve'); UI.payList = undefined; UI.payView = null; await reload(); toast('Payroll approved'); });
+    case 'payapprove': { const P = PV(); return confirmModal('Approve payroll?', `Net pay for ${P.period} comes to ${fmt(P.rows.reduce((s, r) => s + payCalc(r).pay, 0))}.`, 'Approve', async () => { const r = await api('POST', '/api/payroll/approve', { period: P.id }); UI.payList = undefined; UI.payView = P.id === PAY.id ? null : r.payroll; await reload(); toast('Payroll approved'); }); }
+    case 'payreopen': { const P = PV(); return confirmModal('Reopen payroll?', `${P.period} will be unlocked so you can correct it. Its pay stops counting in the books until you approve it again.`, 'Reopen', async () => { const r = await api('POST', `/api/payroll/periods/${P.id}/reopen`); UI.payList = undefined; UI.payView = P.id === PAY.id ? null : r.payroll; await reload(); toast('Payroll reopened'); }); }
     case 'paystart': return confirmModal('Start the next pay period?', 'Everyone on payroll is copied in with days off, fines and deductions set to zero.', 'Start', async () => { const r = await api('POST', '/api/payroll/start'); PAY = r.payroll; UI.payList = undefined; UI.payView = null; render(); });
-    case 'payrm': { const r = PAY.rows.find(x => String(x.id) === b.dataset.id); return confirmModal(`Remove ${esc(r.n)} from payroll?`, 'They won’t be included in this or future pay periods.', 'Remove', async () => { const x = await api('DELETE', `/api/payroll/lines/${r.id}`); PAY = x.payroll; render(); }); }
+    case 'payrm': { const P = PV(), r = P.rows.find(x => String(x.id) === b.dataset.id); return confirmModal(`Remove ${esc(r.n)} from payroll?`, 'They won’t be included in this or future pay periods.', 'Remove', async () => { const x = await api('DELETE', `/api/payroll/lines/${r.id}`); if (P.id === PAY.id) PAY = x.payroll; else UI.payView = x.payroll; render(); }); }
     case 'slip': return slip(b.dataset.id);
     case 'slipprint': { const P = PV(); return printSlips(P.rows.filter(r => String(r.id) === b.dataset.id), P); }
     case 'payprint': { const P = PV(); return printSlips(P.rows, P); }
@@ -947,16 +948,16 @@ document.addEventListener('input', e => {
   }
   if (el.dataset.lf && d && canEdit(d)) { const l = d.exp.find(x => x.id === el.dataset.id); if (!l) return; if (el.dataset.lf === 'amt') { l.amt = el.value === '' ? null : Number(el.value); l.auto = false; } else if (el.dataset.lf === 'note') l.note = el.value; upd(); queueSave(); return; }
   if (el.dataset.pn !== undefined && PAY) {
-    const r = PAY.rows.find(x => String(x.id) === el.dataset.id); r.note = el.value;
+    const r = PV().rows.find(x => String(x.id) === el.dataset.id); r.note = el.value;
     const k = r.id + 'note'; clearTimeout(payTimers[k]); payTimers[k] = setTimeout(() => act(() => api('PATCH', `/api/payroll/lines/${r.id}`, { field: 'note', value: r.note })), 700); return;
   }
   if (el.dataset.pmsg !== undefined && PAY) {
-    PAY.message = el.value; clearTimeout(payTimers.msg); payTimers.msg = setTimeout(() => act(() => api('PATCH', '/api/payroll/message', { message: PAY.message })), 700); return;
+    const P = PV(); P.message = el.value; clearTimeout(payTimers.msg); payTimers.msg = setTimeout(() => act(() => api('PATCH', '/api/payroll/message', { message: P.message, period: P.id })), 700); return;
   }
   if (el.dataset.pf && PAY) {
-    const r = PAY.rows.find(x => String(x.id) === el.dataset.id), f = el.dataset.pf; r[f] = el.value === '' ? 0 : Number(el.value); const p = payCalc(r);
+    const r = PV().rows.find(x => String(x.id) === el.dataset.id), f = el.dataset.pf; r[f] = el.value === '' ? 0 : Number(el.value); const p = payCalc(r);
     document.getElementById('pg-' + r.id).textContent = fmtN(p.gross); document.getElementById('pp-' + r.id).innerHTML = `<b>${fmtN(p.pay)}</b>`; document.getElementById('pf-' + r.id).innerHTML = p.carry > 0 ? `<span class="pill p-missing">${fmt(p.carry)} to next pay</span>` : '';
-    let tg = 0, tp = 0; PAY.rows.forEach(x => { const q = payCalc(x); tg += q.gross; tp += q.pay; }); document.getElementById('pg-t').textContent = fmtN(tg); document.getElementById('pp-t').textContent = fmtN(tp);
+    let tg = 0, tp = 0; PV().rows.forEach(x => { const q = payCalc(x); tg += q.gross; tp += q.pay; }); document.getElementById('pg-t').textContent = fmtN(tg); document.getElementById('pp-t').textContent = fmtN(tp);
     const k = r.id + f; clearTimeout(payTimers[k]); payTimers[k] = setTimeout(() => act(() => api('PATCH', `/api/payroll/lines/${r.id}`, { field: f, value: r[f] })), 600); return;
   }
   if (el.id === 'un') { const uu = document.getElementById('uu'); if (!uu.dataset.touched) uu.value = el.value.toLowerCase().replace(/[^a-z0-9]+/g, ''); }
