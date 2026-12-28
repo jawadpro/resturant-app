@@ -55,4 +55,17 @@ class CarryForwardTest extends TestCase
         // Bootstrap tells the app tonight's opening float from the last night's closing balance.
         $this->actingAs($ron)->getJson('/api/bootstrap')->assertOk();
     }
+
+    public function test_a_correction_also_flows_through_approved_nights(): void
+    {
+        $ron = $this->ron();
+        $this->night($ron, '2026-12-21', ['inc' => ['bar' => 9000], 'float' => 22000]);
+        $this->night($ron, '2026-12-22', ['inc' => ['bar' => 1000]]);
+        $this->night($ron, '2026-12-23', ['inc' => ['bar' => 2000]]);
+        Night::whereDate('date', '2026-12-23')->update(['status' => 'approved']);
+        $this->assertEqualsWithDelta(32000, Night::whereDate('date', '2026-12-23')->value('opening_float'), 0.001);
+        // The 22nd is corrected: the approved 23rd follows.
+        $this->night($ron, '2026-12-22', ['inc' => ['bar' => 4000]]);
+        $this->assertEqualsWithDelta(35000, Night::whereDate('date', '2026-12-23')->value('opening_float'), 0.001);
+    }
 }

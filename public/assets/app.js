@@ -439,7 +439,7 @@ const mi = (id, v, dis, attrs = '') => `<div class="money"><input type="number" 
 function entryForm(date) {
   const d = NIGHTS[date], ed = canEdit(d), T = th();
   // Opening float = the cash counted on the last night before this one (set automatically, can't be typed over).
-  const pc = ed ? prevCount(date) : null; if (pc) d.float = pc.amt;
+  const pc = prevCount(date); if (pc) d.float = pc.amt;
   const c = dayCalc(d);
   const CF = CFG.commFrom || 'staff', drinks = CFG.drinkPrice ? n0(d.inc[CF]) / CFG.drinkPrice : 0;
   const sales = INC.filter(x => !x.legacy || n0(d.inc[x.k])).map(x => `<div class="fl"><label for="inc-${x.k}">${cn(x)}${!T ? `<small>${x.th}</small>` : ''}${x.k === 'bar' && CF === 'staffcomm' ? `<small>${T ? 'รวมเครื่องดื่มพนักงานตามราคาจริง' : 'Include staff drinks at their price'}</small>` : ''}${x.k === CF ? `<span class="hint" id="drinks">${Number.isInteger(drinks) && drinks > 0 ? `${drinks} ${T ? 'แก้ว' : 'drinks'} × ฿${CFG.drinkPrice}` : ''}</span>` : ''}</label>${mi('inc-' + x.k, d.inc[x.k], !ed, `data-f="inc" data-k="${x.k}"`)}</div>`).join('');

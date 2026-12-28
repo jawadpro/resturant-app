@@ -141,14 +141,14 @@ class Books
 
     /**
      * Each night opens with the previous night's closing cash. After a night changes, carry its closing cash forward
-     * through the following nights that are still open (draft or waiting for approval), stopping at an approved night.
+     * through every following night, approved ones too: the opening float is never typed, it always follows the night before.
      */
     public static function carryForward(Night $from): void
     {
         $cur = $from;
         for ($i = 0; $i < 400; $i++) {
             $next = Night::with(['sales', 'expenses'])->whereDate('date', '>', $cur->dateString())->orderBy('date')->first();
-            if (! $next || ! in_array($next->status, ['draft', 'submitted'], true)) return;
+            if (! $next) return;
             $close = static::closing($cur->fresh(['sales', 'expenses']));
             if ($close === null) return;
             if ($next->opening_float === null || abs((float) $next->opening_float - $close) > 0.004) $next->update(['opening_float' => $close]);
