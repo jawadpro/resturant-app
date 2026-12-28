@@ -725,13 +725,15 @@ function payTiles(t, two) {
   const it = [['QR / PromptPay', t.qr], ['Card', t.card], ['Grab', t.grab], ['Cash', t.cash]];
   return `<div class="paytiles${two ? ' two' : ''}">${it.map(([l, v]) => `<div><span>${l}</span><b class="tn">${fmt(v)}</b><i>${t.sales ? Math.round(v / t.sales * 100) : 0}%</i></div>`).join('')}<div class="bank"><span>Taken to the bank</span><b class="tn">${fmt(t.banked)}</b><i>Cash taken from the till to the bank</i></div></div>`;
 }
+/** A preview column is a number column when its filled cells are all numbers: its heading and cells line up on the right. */
+const numCol = (P, i) => { const vs = P.rows.map(r => String(r[i] ?? '')).filter(v => v !== ''); return vs.length > 0 && vs.every(v => /^-?\d+(\.\d+)?$/.test(v)); };
 function vReports() {
   const R = UI.rep, rep = REPORTS[R.type];
   const lastM = (() => { const d = dO(TODAY.slice(0, 8) + '01'); d.setUTCDate(0); return [dS(d).slice(0, 8) + '01', dS(d)]; })();
   const quick = [['This month', TODAY.slice(0, 8) + '01', TODAY], ['Last month', ...lastM], ['Last 3 months', addD(TODAY.slice(0, 8) + '01', -62).slice(0, 8) + '01', TODAY], ['Everything', FIRST, TODAY]];
   const P = UI.preview;
   const table = !P ? '<p class="muted">Loading preview…</p>' : P.count === 0 ? '<p class="muted">Nothing in these dates.</p>' :
-    `<div class="tbl"><table><thead><tr>${P.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${P.rows.map(r => `<tr>${r.map(v => `<td class="${/^-?\d+(\.\d+)?$/.test(String(v)) ? 'n' : ''}">${esc(/^-?\d+\.\d\d$/.test(String(v)) ? fmtN(+v) : v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${P.count > 8 ? `<p class="muted small" style="margin:10px 0 0">Showing the first 8 rows. The download has all ${P.count}.</p>` : ''}`;
+    `<div class="tbl"><table><thead><tr>${P.head.map((h, i) => `<th class="${numCol(P, i) ? 'n' : ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${P.rows.map(r => `<tr>${r.map((v, i) => `<td class="${numCol(P, i) ? 'n' : ''}">${esc(/^-?\d+\.\d\d$/.test(String(v)) ? fmtN(+v) : v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${P.count > 8 ? `<p class="muted small" style="margin:10px 0 0">Showing the first 8 rows. The download has all ${P.count}.</p>` : ''}`;
   const href = `/reports/${R.type}.csv?from=${R.from}&to=${R.to}`;
   let body = `<div class="reports">${Object.entries(REPORTS).map(([k, r]) => `<button class="rep" data-act="reptype" data-v="${k}" aria-pressed="${k === R.type}"><span class="ic">${ic(r[2], 19)}</span><b>${r[0]}</b><span>${r[1]}</span></button>`).join('')}</div>
     <section class="card"><div class="card-h"><div><h2>${rep[0]}</h2><div class="muted small">${R.type === 'payroll' ? (PAY ? PAY.period : '') : `${shortD(R.from)} ${R.from.slice(0, 4)} to ${shortD(R.to)} ${R.to.slice(0, 4)}`}${P ? ` · ${P.count} rows` : ''}</div></div><div class="row" style="gap:8px"><a class="btn pri" href="${href.replace('.csv?', '.xlsx?')}" download>${ic('dl', 17)} Download Excel</a><a class="btn" href="${href}" download>CSV</a></div></div>
