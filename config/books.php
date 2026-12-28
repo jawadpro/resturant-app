@@ -132,8 +132,9 @@ return [
     // group: null = running cost (in profit & loss), 'advance' = staff advance (a salary cost when paid; payroll then counts pay less the advance), 'capital' = refurbishment.
     'expense_set' => env('BOOKS_EXPENSE_SET', 'standard'),
     // "Cash added to the till" line on the cash count (on for MFD; set BOOKS_FLOAT_TOPUP=true to turn on elsewhere).
-    // Steps 2 and 4 show their working, and the opening float falls back to last night's expected till (MFD only).
-    'cash_working' => filter_var(env('BOOKS_CASH_WORKING', env('BOOKS_EXPENSE_SET') === 'detailed'), FILTER_VALIDATE_BOOLEAN),
+    // Steps 2 and 4 show their working (cash sales, cash paid out, banked, added), and the opening float falls back to
+    // last night's expected till. On for both bars; BOOKS_CASH_WORKING=false turns it off.
+    'cash_working' => filter_var(env('BOOKS_CASH_WORKING', true), FILTER_VALIDATE_BOOLEAN),
     'float_topup' => filter_var(env('BOOKS_FLOAT_TOPUP', env('BOOKS_EXPENSE_SET') === 'detailed'), FILTER_VALIDATE_BOOLEAN),
     'expenses' => $expenses,
 
