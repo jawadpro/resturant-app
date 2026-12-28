@@ -98,11 +98,15 @@ function payCalc(r) {
   const rent = Math.min(n0(r.rent), left); left -= rent; const elec = Math.min(n0(r.elec), left); left -= elec; const adv = Math.min(n0(r.adv), left); left -= adv;
   return { half, daily, absDed: n0(r.abs) * daily, gross, rent, elec, adv, carry: n0(r.rent) + n0(r.elec) + n0(r.adv) - rent - elec - adv, pay: left };
 }
-/** The cash counted at the end of the last night before `date`: tonight's opening float is that amount. */
+/** A night's closing cash: the cash counted, or what should have been in the till if it wasn't counted. */
+function closingOf(n) { if (n.counted != null && n.counted !== '') return n0(n.counted); const e = dayCalc(n).expected; return e == null ? null : Math.round(e * 100) / 100; }
+/** The closing cash of the last night before `date`: tonight's opening float is that amount. */
 function prevCount(date) {
   let best = null;
-  for (const [k, n] of Object.entries(NIGHTS)) if (k < date && n.counted != null && n.counted !== '' && (!best || k > best.date)) best = { date: k, amt: n0(n.counted) };
-  // Staff only have their own nights here; the server says what the last count before today was.
+  for (const k of Object.keys(NIGHTS).filter(k => k < date).sort().reverse()) {
+    const c = closingOf(NIGHTS[k]); if (c != null) { best = { date: k, amt: c, counted: NIGHTS[k].counted != null && NIGHTS[k].counted !== '' }; break; }
+  }
+  // Staff only have their own nights here; the server says what last night's closing cash was.
   if (date === TODAY && PREVCOUNT && (!best || PREVCOUNT.date > best.date)) best = PREVCOUNT;
   return best;
 }
@@ -470,7 +474,7 @@ function entryForm(date) {
         ${CFG.cashWorking ? `<div class="calc sub"><span>${T ? 'รวมที่ไม่ใช่เงินสด' : 'Total non-cash (QR + card + Grab)'}</span><b class="v" id="o-nc">− ${fmt(c.sales - c.cashSales)}</b></div>` : ''}
         <div class="calc"><span>${T ? 'ขายเงินสด' : 'Cash sales'}${CFG.cashWorking ? `<small class="muted xs" style="display:block;font-weight:400">${T ? 'ยอดขายรวม ลบ ที่ไม่ใช่เงินสด' : 'Total sales minus non-cash'}</small>` : ''}</span><b class="v" id="o-cs">${fmt(c.cashSales)}</b></div></section>
       <section class="card">${H(4, T ? 'นับเงินสด' : 'Count the cash', T ? 'นับเงินในลิ้นชักตอนปิดร้าน' : 'Count the drawer at closing. The app tells you if it’s short or over.')}
-        <div class="fl"><label for="f-float">${T ? 'เงินทอนตั้งต้น' : 'Opening float'}<small>${pc ? (T ? `ยอดเงินที่นับได้เมื่อ ${longD(pc.date)} (อัตโนมัติ)` : `Cash counted on ${longD(pc.date)}, carried over automatically.`) : CFG.cashWorking ? (T ? 'เงินในลิ้นชักตอนเปิดร้าน ยกมาจากคืนก่อนอัตโนมัติ' : 'Cash in the till when you opened. Carried over from the last night automatically.') : (T ? 'เงินทอนตอนเปิดร้าน' : 'Change in the till when you opened')}</small></label>${mi('f-float', d.float, !ed || !!pc, 'data-f="float"')}</div>
+        <div class="fl"><label for="f-float">${T ? 'เงินทอนตั้งต้น' : 'Opening float'}<small>${pc ? (T ? `${pc.counted ? 'ยอดเงินที่นับได้' : 'ยอดเงินคงเหลือ'}เมื่อ ${longD(pc.date)} (อัตโนมัติ)` : `${pc.counted ? 'Cash counted' : 'Closing balance (should be in the till)'} on ${longD(pc.date)}, carried over automatically.`) : CFG.cashWorking ? (T ? 'เงินในลิ้นชักตอนเปิดร้าน ยกมาจากคืนก่อนอัตโนมัติ' : 'Cash in the till when you opened. Carried over from the last night automatically.') : (T ? 'เงินทอนตอนเปิดร้าน' : 'Change in the till when you opened')}</small></label>${mi('f-float', d.float, !ed || !!pc, 'data-f="float"')}</div>
         ${CFG.cashWorking ? `<div class="calc sub"><span>${T ? 'บวก ขายเงินสด (ขั้น 2)' : 'Plus cash sales (step 2)'}</span><b class="v" id="o-cs4">+ ${fmt(c.cashSales)}</b></div>
         <div class="calc sub"><span>${T ? 'ลบ เงินที่จ่ายออกจากลิ้นชัก (ขั้น 3)' : 'Minus cash paid out from the till (step 3)'}</span><b class="v" id="o-till">− ${fmt(c.till)}</b></div>` : ''}
         <div class="fl"><label for="f-banked">${CFG.cashWorking ? (T ? 'ลบ นำฝากธนาคาร' : 'Minus taken to the bank') : (T ? 'นำฝากธนาคาร' : 'Taken to the bank')}</label>${mi('f-banked', d.banked, !ed, 'data-f="banked"')}</div>

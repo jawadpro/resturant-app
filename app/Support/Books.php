@@ -119,4 +119,40 @@ class Books
     {
         return config("books.$kind.$key.en") ?? $key;
     }
+
+    /** Cash in the till at the end of a night: the cash counted, or what should have been there if it wasn't counted. */
+    public static function closing(Night $n): ?float
+    {
+        if ($n->counted !== null) return (float) $n->counted;
+        $e = static::calc($n)['expected'];
+        return $e === null ? null : round($e, 2);
+    }
+
+    /** The closing cash of the last night before $date that has one: that night's date, the amount, and whether it was counted. */
+    public static function prevClose(string $date): ?array
+    {
+        $nights = Night::with(['sales', 'expenses'])->whereDate('date', '<', $date)->orderByDesc('date')->limit(60)->get();
+        foreach ($nights as $n) {
+            $c = static::closing($n);
+            if ($c !== null) return ['date' => $n->dateString(), 'amt' => $c, 'counted' => $n->counted !== null];
+        }
+        return null;
+    }
+
+    /**
+     * Each night opens with the previous night's closing cash. After a night changes, carry its closing cash forward
+     * through the following nights that are still open (draft or waiting for approval), stopping at an approved night.
+     */
+    public static function carryForward(Night $from): void
+    {
+        $cur = $from;
+        for ($i = 0; $i < 400; $i++) {
+            $next = Night::with(['sales', 'expenses'])->whereDate('date', '>', $cur->dateString())->orderBy('date')->first();
+            if (! $next || ! in_array($next->status, ['draft', 'submitted'], true)) return;
+            $close = static::closing($cur->fresh(['sales', 'expenses']));
+            if ($close === null) return;
+            if ($next->opening_float === null || abs((float) $next->opening_float - $close) > 0.004) $next->update(['opening_float' => $close]);
+            $cur = $next;
+        }
+    }
 }
