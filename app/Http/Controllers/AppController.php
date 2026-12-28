@@ -41,6 +41,8 @@ class AppController extends Controller
             'firstDate' => Night::min('date'),
             // Tonight's opening float carries over from the last night: its cash count, or what should have been in the till if it wasn't counted.
             'lastCount' => self::lastClose($today),
+            // The last cash count before tonight: tonight's opening float is set to it.
+            'prevCount' => ($pc = Night::whereDate('date', '<', $today)->whereNotNull('counted')->orderByDesc('date')->first(['date', 'counted'])) ? ['date' => $pc->dateString(), 'amt' => (float) $pc->counted] : null,
         ];
         if ($user->canManage()) {
             $out['activity'] = Activity::latest('id')->limit(30)->get()->map->toApp()->values();

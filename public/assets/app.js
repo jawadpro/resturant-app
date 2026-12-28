@@ -3,7 +3,7 @@
 'use strict';
 
 /* ---------- state ---------- */
-let TODAY = '', FIRST = '', CFG = null, ME = null, NIGHTS = {}, PAY = null, PAYC = [], ACT = [], USERS = [], LASTCOUNT = null, PENDING = 0;
+let TODAY = '', FIRST = '', CFG = null, ME = null, NIGHTS = {}, PAY = null, PAYC = [], ACT = [], USERS = [], LASTCOUNT = null, PREVCOUNT = null, PENDING = 0;
 let INC = [], EXP = [], EXPK = {}, INCK = {}, MONTHS = [];
 const UI = { lang: 'en', view: 'dash', month: '', date: '', rep: { type: 'daily', from: '', to: '' }, preview: null, imp: null, loginMsg: '' };
 try { UI.entView = localStorage.getItem('books-entview') || 'list'; } catch (x) { UI.entView = 'list'; }
@@ -54,7 +54,7 @@ async function api(method, url, body, form) {
 }
 async function load() {
   const b = await api('GET', '/api/bootstrap');
-  TODAY = b.today; CFG = b.config; ME = b.me; NIGHTS = b.nights || {}; PAY = b.payroll || null; PAYC = b.payCosts || []; ACT = b.activity || []; USERS = b.users || []; LASTCOUNT = b.lastCount ?? null; PENDING = b.pendingUpdates || 0;
+  TODAY = b.today; CFG = b.config; ME = b.me; NIGHTS = b.nights || {}; PAY = b.payroll || null; PAYC = b.payCosts || []; ACT = b.activity || []; USERS = b.users || []; LASTCOUNT = b.lastCount ?? null; PREVCOUNT = b.prevCount ?? null; PENDING = b.pendingUpdates || 0;
   FIRST = b.firstDate || TODAY;
   INC = CFG.income; EXP = CFG.expenses.map(c => ({ ...c, g: c.group })); EXPK = Object.fromEntries(EXP.map(c => [c.k, c])); INCK = Object.fromEntries(INC.map(c => [c.k, c]));
   MONTHS = []; { let [y, m] = FIRST.slice(0, 7).split('-').map(Number); const [ty, tm] = TODAY.slice(0, 7).split('-').map(Number); while (y < ty || (y === ty && m <= tm)) { MONTHS.push(`${y}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; y++; } } }
@@ -98,8 +98,16 @@ function payCalc(r) {
   const rent = Math.min(n0(r.rent), left); left -= rent; const elec = Math.min(n0(r.elec), left); left -= elec; const adv = Math.min(n0(r.adv), left); left -= adv;
   return { half, daily, absDed: n0(r.abs) * daily, gross, rent, elec, adv, carry: n0(r.rent) + n0(r.elec) + n0(r.adv) - rent - elec - adv, pay: left };
 }
+/** The cash counted at the end of the last night before `date`: tonight's opening float is that amount. */
+function prevCount(date) {
+  let best = null;
+  for (const [k, n] of Object.entries(NIGHTS)) if (k < date && n.counted != null && n.counted !== '' && (!best || k > best.date)) best = { date: k, amt: n0(n.counted) };
+  // Staff only have their own nights here; the server says what the last count before today was.
+  if (date === TODAY && PREVCOUNT && (!best || PREVCOUNT.date > best.date)) best = PREVCOUNT;
+  return best;
+}
 function newDay(date) {
-  return { date, inc: {}, qr: null, card: null, grab: null, banked: null, topup: null, topupNote: '', float: date === TODAY ? LASTCOUNT : null, counted: null, status: 'draft', by: ME.name, note: '',
+  return { date, inc: {}, qr: null, card: null, grab: null, banked: null, topup: null, topupNote: '', float: prevCount(date)?.amt ?? (date === TODAY ? LASTCOUNT : null), counted: null, status: 'draft', by: ME.name, note: '',
     exp: [{ id: uid(), cat: 'staffcomm', amt: null, note: '', paid: 'till', receipt: null, auto: true }], _new: true };
 }
 
@@ -425,7 +433,10 @@ function calView(ym) {
 function canEdit(d) { if (!d) return false; if (ME.role === 'staff') return d.status === 'draft' && UI.date === TODAY; return d.status === 'draft' || d.status === 'submitted'; }
 const mi = (id, v, dis, attrs = '') => `<div class="money"><input type="number" inputmode="decimal" min="0" step="any" id="${id}" value="${v == null || v === '' ? '' : v}" ${dis ? 'disabled' : ''} ${attrs} placeholder="0"></div>`;
 function entryForm(date) {
-  const d = NIGHTS[date], ed = canEdit(d), c = dayCalc(d), T = th();
+  const d = NIGHTS[date], ed = canEdit(d), T = th();
+  // Opening float = the cash counted on the last night before this one (set automatically, can't be typed over).
+  const pc = ed ? prevCount(date) : null; if (pc) d.float = pc.amt;
+  const c = dayCalc(d);
   const CF = CFG.commFrom || 'staff', drinks = CFG.drinkPrice ? n0(d.inc[CF]) / CFG.drinkPrice : 0;
   const sales = INC.filter(x => !x.legacy || n0(d.inc[x.k])).map(x => `<div class="fl"><label for="inc-${x.k}">${cn(x)}${!T ? `<small>${x.th}</small>` : ''}${x.k === 'bar' && CF === 'staffcomm' ? `<small>${T ? 'รวมเครื่องดื่มพนักงานตามราคาจริง' : 'Include staff drinks at their price'}</small>` : ''}${x.k === CF ? `<span class="hint" id="drinks">${Number.isInteger(drinks) && drinks > 0 ? `${drinks} ${T ? 'แก้ว' : 'drinks'} × ฿${CFG.drinkPrice}` : ''}</span>` : ''}</label>${mi('inc-' + x.k, d.inc[x.k], !ed, `data-f="inc" data-k="${x.k}"`)}</div>`).join('');
   // A to Z so lines are easy to find; "Other costs" stays last.
@@ -459,7 +470,7 @@ function entryForm(date) {
         ${CFG.cashWorking ? `<div class="calc sub"><span>${T ? 'รวมที่ไม่ใช่เงินสด' : 'Total non-cash (QR + card + Grab)'}</span><b class="v" id="o-nc">− ${fmt(c.sales - c.cashSales)}</b></div>` : ''}
         <div class="calc"><span>${T ? 'ขายเงินสด' : 'Cash sales'}${CFG.cashWorking ? `<small class="muted xs" style="display:block;font-weight:400">${T ? 'ยอดขายรวม ลบ ที่ไม่ใช่เงินสด' : 'Total sales minus non-cash'}</small>` : ''}</span><b class="v" id="o-cs">${fmt(c.cashSales)}</b></div></section>
       <section class="card">${H(4, T ? 'นับเงินสด' : 'Count the cash', T ? 'นับเงินในลิ้นชักตอนปิดร้าน' : 'Count the drawer at closing. The app tells you if it’s short or over.')}
-        <div class="fl"><label for="f-float">${T ? 'เงินทอนตั้งต้น' : 'Opening float'}<small>${CFG.cashWorking ? (T ? 'เงินในลิ้นชักตอนเปิดร้าน ยกมาจากคืนก่อนอัตโนมัติ' : 'Cash in the till when you opened. Carried over from the last night automatically.') : (T ? 'เงินทอนตอนเปิดร้าน' : 'Change in the till when you opened')}</small></label>${mi('f-float', d.float, !ed, 'data-f="float"')}</div>
+        <div class="fl"><label for="f-float">${T ? 'เงินทอนตั้งต้น' : 'Opening float'}<small>${pc ? (T ? `ยอดเงินที่นับได้เมื่อ ${longD(pc.date)} (อัตโนมัติ)` : `Cash counted on ${longD(pc.date)}, carried over automatically.`) : CFG.cashWorking ? (T ? 'เงินในลิ้นชักตอนเปิดร้าน ยกมาจากคืนก่อนอัตโนมัติ' : 'Cash in the till when you opened. Carried over from the last night automatically.') : (T ? 'เงินทอนตอนเปิดร้าน' : 'Change in the till when you opened')}</small></label>${mi('f-float', d.float, !ed || !!pc, 'data-f="float"')}</div>
         ${CFG.cashWorking ? `<div class="calc sub"><span>${T ? 'บวก ขายเงินสด (ขั้น 2)' : 'Plus cash sales (step 2)'}</span><b class="v" id="o-cs4">+ ${fmt(c.cashSales)}</b></div>
         <div class="calc sub"><span>${T ? 'ลบ เงินที่จ่ายออกจากลิ้นชัก (ขั้น 3)' : 'Minus cash paid out from the till (step 3)'}</span><b class="v" id="o-till">− ${fmt(c.till)}</b></div>` : ''}
         <div class="fl"><label for="f-banked">${CFG.cashWorking ? (T ? 'ลบ นำฝากธนาคาร' : 'Minus taken to the bank') : (T ? 'นำฝากธนาคาร' : 'Taken to the bank')}</label>${mi('f-banked', d.banked, !ed, 'data-f="banked"')}</div>

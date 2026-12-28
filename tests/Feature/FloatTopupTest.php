@@ -60,4 +60,19 @@ class FloatTopupTest extends TestCase
             'exp' => [['id' => 'x1', 'cat' => 'ice', 'amt' => 6300, 'paid' => 'till']]])->assertOk();
         $this->actingAs($owner)->getJson('/api/bootstrap')->assertJsonPath('lastCount', 33950);
     }
+
+    public function test_opening_float_is_the_previous_nights_cash_count(): void
+    {
+        Setting::put('installed', '1');
+        $ron = User::create(['name' => 'Ron', 'username' => 'ron', 'role' => 'owner', 'password' => 'secret-pass-1', 'active' => true]);
+        $today = Books::today();
+        $y = \Carbon\Carbon::parse($today)->subDay()->toDateString();
+        $this->actingAs($ron)->putJson("/api/nights/{$y}", ['inc' => ['bar' => 5000], 'float' => 15000, 'counted' => 16588])->assertOk();
+        $this->actingAs($ron)->getJson('/api/bootstrap')->assertJsonPath('prevCount.amt', 16588)->assertJsonPath('prevCount.date', $y);
+        // Tonight: whatever is typed, the opening float is last night's count.
+        $this->actingAs($ron)->putJson("/api/nights/{$today}", ['inc' => ['bar' => 3000], 'float' => 19371])->assertOk()->assertJsonPath('night.float', 16588);
+        // Last night's count is corrected: tonight follows.
+        $this->actingAs($ron)->putJson("/api/nights/{$y}", ['inc' => ['bar' => 5000], 'float' => 15000, 'counted' => 16600])->assertOk();
+        $this->assertEqualsWithDelta(16600, \App\Models\Night::whereDate('date', $today)->value('opening_float'), 0.001);
+    }
 }

@@ -80,11 +80,20 @@ class NightController extends Controller
             if (! $night) {
                 $night = Night::create(['date' => $date, 'status' => 'draft', 'entered_by_id' => $u->id, 'entered_by' => $u->name]);
             }
+            // The opening float is the cash counted on the last night before this one, when there is one.
+            $prev = Night::whereDate('date', '<', $date)->whereNotNull('counted')->orderByDesc('date')->value('counted');
+            $countBefore = $night->counted;
             $night->fill([
                 'qr' => $data['qr'] ?? null, 'card' => $data['card'] ?? null, 'grab' => $data['grab'] ?? null, 'banked' => $data['banked'] ?? null,
-                'opening_float' => $data['float'] ?? null, 'counted' => $data['counted'] ?? null, 'note' => $data['note'] ?? null,
+                'opening_float' => $prev !== null ? $prev : ($data['float'] ?? null), 'counted' => $data['counted'] ?? null, 'note' => $data['note'] ?? null,
                 'topup' => $data['topup'] ?? null, 'topup_note' => $data['topupNote'] ?? null,
             ])->save();
+
+            // A changed count becomes the next night's opening float, unless that night is already approved or closed.
+            if ((string) $countBefore !== (string) $night->counted && $night->counted !== null) {
+                $next = Night::whereDate('date', '>', $date)->orderBy('date')->first();
+                if ($next && in_array($next->status, ['draft', 'submitted'], true)) $next->update(['opening_float' => $night->counted]);
+            }
 
             $inc = array_intersect_key($data['inc'] ?? [], array_flip($incomeKeys));
             $night->sales()->whereNotIn('category', array_keys($inc))->delete();
