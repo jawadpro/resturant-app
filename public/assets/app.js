@@ -435,7 +435,9 @@ function calView(ym) {
 }
 /* ---------- entry form ---------- */
 function canEdit(d) { if (!d) return false; if (ME.role === 'staff') return d.status === 'draft' && UI.date === TODAY; return d.status === 'draft' || d.status === 'submitted'; }
-const mi = (id, v, dis, attrs = '') => `<div class="money"><input type="number" inputmode="decimal" min="0" step="any" id="${id}" value="${v == null || v === '' ? '' : v}" ${dis ? 'disabled' : ''} ${attrs} placeholder="0"></div>`;
+// A locked amount is shown as text with thousands separators (a number box can't show commas).
+const amtTxt = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const mi = (id, v, dis, attrs = '') => dis ? `<div class="money ro"><span class="ro-amt" id="${id}">${v == null || v === '' ? '0' : amtTxt(v)}</span></div>` : `<div class="money"><input type="number" inputmode="decimal" min="0" step="any" id="${id}" value="${v == null || v === '' ? '' : v}" ${dis ? 'disabled' : ''} ${attrs} placeholder="0"></div>`;
 function entryForm(date) {
   const d = NIGHTS[date], ed = canEdit(d), T = th();
   // Opening float = the cash counted on the last night before this one (set automatically, can't be typed over).

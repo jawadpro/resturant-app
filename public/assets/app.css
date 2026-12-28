@@ -120,6 +120,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .money{position:relative}
 .money::before{content:"฿";position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--faint);font-size:13px;pointer-events:none}
 .money input{padding-left:26px}
+.ro-amt{display:flex;align-items:center;justify-content:flex-end;min-height:43.75px;box-sizing:border-box;border:1px solid transparent;border-radius:12px;padding:10px 12px 10px 26px;font-size:14.5px;line-height:normal;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
 .tbl{overflow-x:auto;-webkit-overflow-scrolling:touch}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
 thead th{background:var(--lime-soft);color:#3D5238;font-weight:600;font-size:12.5px;text-align:left;padding:10px 12px;white-space:nowrap}
